@@ -38,7 +38,7 @@ export function PreFlightCostModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-carbon/55 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-obsidian/45 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="preflight-modal-title"
@@ -46,15 +46,15 @@ export function PreFlightCostModal({
         if (e.target === e.currentTarget && !loading) onClose();
       }}
     >
-      <div className="w-full max-w-lg bg-paper-white border border-carbon rounded-[30px] overflow-hidden">
-        <div className="bg-sunburst border-b border-carbon px-6 py-4 flex items-start justify-between gap-3">
+      <div className="w-full max-w-lg aw-card p-7">
+        <div className="flex items-start justify-between gap-3 pb-5 border-b border-cloud">
           <div>
-            <p className="font-pill-label text-[11px]">
-              PRE-FLIGHT COST GUARD
-            </p>
+            <span className="aw-badge-ember inline-block mb-2">
+              Pre-Flight Cost Guard
+            </span>
             <h2
               id="preflight-modal-title"
-              className="font-sculptural text-[34px] text-carbon mt-1"
+              className="text-[24px] font-semibold leading-[1.25] text-obsidian"
             >
               {title}
             </h2>
@@ -64,33 +64,33 @@ export function PreFlightCostModal({
             onClick={onClose}
             disabled={loading}
             aria-label="Tutup ringkasan biaya"
-            className="slush-pill w-11 h-11 bg-paper-white flex items-center justify-center shrink-0 hover:bg-soft-mist"
+            className="aw-btn-neutral w-11 h-11 flex items-center justify-center shrink-0"
           >
             <IconClose />
           </button>
         </div>
 
-        <div className="p-6 space-y-4">
-          <p className="text-[14px] text-carbon">{description}</p>
+        <div className="pt-5 space-y-5">
+          <p className="text-[14px] text-steel">{description}</p>
 
-          <div className="slush-card overflow-hidden">
-            <div className="px-4 py-2.5 bg-soft-mist border-b border-carbon flex items-center justify-between">
-              <span className="font-pill-label text-[11px]">RINCIAN EKSEKUSI</span>
-              <span className="font-pill-label text-[11px]">ESTIMASI LIVE API</span>
+          <div className="border border-cloud rounded-[20px] overflow-hidden">
+            <div className="px-4 py-2.5 bg-subtle border-b border-cloud flex items-center justify-between text-[12px] font-medium text-steel">
+              <span>Rincian eksekusi</span>
+              <span>Estimasi Live API</span>
             </div>
-            <ul className="divide-y divide-carbon">
+            <ul className="divide-y divide-cloud">
               {estimate.breakdown.map((row, idx) => (
                 <li
                   key={idx}
                   className="px-4 py-3 flex items-center justify-between gap-3 text-[13px]"
                 >
                   <div>
-                    <p className="font-bold text-carbon">{row.label}</p>
-                    <p className="text-[12px] text-carbon/75 tabular-nums-strict">
+                    <p className="font-medium text-obsidian">{row.label}</p>
+                    <p className="text-[12px] text-steel tabular-nums-strict">
                       {row.quantity}x · ${row.unitCostUsd.toFixed(2)}/unit
                     </p>
                   </div>
-                  <span className="font-bold tabular-nums-strict">
+                  <span className="font-semibold text-obsidian tabular-nums-strict">
                     ${row.subtotalLiveUsd.toFixed(2)}
                   </span>
                 </li>
@@ -99,23 +99,23 @@ export function PreFlightCostModal({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="slush-card p-3.5 bg-sky-wash">
-              <p className="font-pill-label text-[10px]">TAGIHAN AKTUAL SESI INI</p>
-              <p className="font-sculptural text-[32px] tabular-nums-strict mt-1">
+            <div className="aw-subtle-panel p-4">
+              <p className="text-[12px] text-steel">Tagihan aktual sesi ini</p>
+              <p className="text-[32px] font-semibold leading-[1.15] text-obsidian tabular-nums-strict mt-1">
                 ${estimate.actualChargedUsd.toFixed(2)}
               </p>
-              <p className="text-[11px] font-bold mt-0.5">
+              <p className="text-[12px] text-steel mt-1">
                 {estimate.isMockMode
                   ? "Mode Dry-Run aktif (Gratis)"
                   : "Mode Live API aktif"}
               </p>
             </div>
-            <div className="slush-card p-3.5 bg-paper-white">
-              <p className="font-pill-label text-[10px]">HARD BUDGET CAP</p>
-              <p className="font-sculptural text-[32px] tabular-nums-strict mt-1">
+            <div className="aw-subtle-panel p-4">
+              <p className="text-[12px] text-steel">Hard Budget Cap</p>
+              <p className="text-[32px] font-semibold leading-[1.15] text-obsidian tabular-nums-strict mt-1">
                 ${estimate.hardBudgetCapUsd.toFixed(2)}
               </p>
-              <p className="text-[11px] font-bold mt-0.5">
+              <p className="text-[12px] text-steel mt-1">
                 {estimate.exceedsCap
                   ? "Melewati batas anggaran"
                   : "Dalam batas aman"}
@@ -126,28 +126,28 @@ export function PreFlightCostModal({
           {estimate.exceedsCap && (
             <div
               role="alert"
-              className="bg-ember text-carbon border border-carbon rounded-[16px] p-3.5 text-[13px] font-bold"
+              className="bg-graphite text-snow rounded-[14px] p-3.5 text-[13px] font-medium"
             >
-              Biaya melewati Hard Budget Cap. Kurangi jumlah scene mode I2V ke 2.5D Still atau naikkan batas di Settings.
+              Biaya melewati Hard Budget Cap. Ubah sebagian scene ke mode 2.5D Still atau naikkan batas di Settings.
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
             <button
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="slush-cta-ghost min-h-[44px] px-5 font-pill-label text-[12px]"
+              className="aw-btn-neutral min-h-[44px] px-5"
             >
-              BATAL
+              Batal
             </button>
             <button
               type="button"
               onClick={onConfirm}
               disabled={loading || estimate.exceedsCap}
-              className="slush-cta-black min-h-[44px] px-6 font-pill-label text-[12px]"
+              className="aw-btn-primary min-h-[44px] px-6"
             >
-              {loading ? "MEMPROSES AGENT..." : confirmLabel}
+              {loading ? "Memproses agent..." : confirmLabel}
             </button>
           </div>
         </div>

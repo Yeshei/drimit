@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { IconClose, IconPause, IconPlay } from "./SlushArtwork";
+import { IconClose } from "./SlushArtwork";
 
 export type StudioTab = "queue" | "studio" | "style_bible" | "assets" | "settings";
 
@@ -9,28 +9,27 @@ interface TopShellProps {
   activeTab: StudioTab;
   onSelectTab: (tab: StudioTab) => void;
   isMockMode: boolean;
-  marqueeItems: string[];
+  latestEventMessage: string | null;
   onOpenNewTopic: () => void;
   activeProjectCount: number;
 }
 
 const NAV_ITEMS: Array<{ id: StudioTab; label: string }> = [
-  { id: "queue", label: "ANTREAN" },
-  { id: "studio", label: "STUDIO" },
-  { id: "style_bible", label: "STYLE BIBLE" },
-  { id: "assets", label: "ASET" },
-  { id: "settings", label: "SETTINGS" },
+  { id: "queue", label: "Antrean" },
+  { id: "studio", label: "Studio" },
+  { id: "style_bible", label: "Style Bible" },
+  { id: "assets", label: "Aset" },
+  { id: "settings", label: "Settings" },
 ];
 
 export function TopShell({
   activeTab,
   onSelectTab,
   isMockMode,
-  marqueeItems,
+  latestEventMessage,
   onOpenNewTopic,
   activeProjectCount,
 }: TopShellProps) {
-  const [marqueePlaying, setMarqueePlaying] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -46,96 +45,33 @@ export function TopShell({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileMenuOpen]);
 
-  const tickerText =
-    marqueeItems.length > 0
-      ? marqueeItems
-      : [
-          "DRIMIT AKTIF",
-          "FOKUS FASE 1: TIKTOK, REELS & YOUTUBE SHORTS 9:16",
-          "PIPELINE 6 AGENT + 3 APPROVAL GATES",
-        ];
-
   return (
-    <header className="sticky top-0 z-40 w-full bg-paper-white border-b border-carbon">
-      {/* Full-bleed Carbon Marquee Live Status Strip (DESIGN_(2).md) */}
-      <div
-        className="w-full bg-carbon text-paper-white border-b border-carbon flex items-center"
-        aria-label="Ticker status live agent"
-      >
-        <div className="flex-1 overflow-hidden py-2">
-          <div
-            className={`slush-marquee-track ${marqueePlaying ? "is-playing" : ""}`}
-            aria-live="off"
-          >
-            {[0, 1].map((dup) => (
-              <div
-                key={dup}
-                className="flex items-center shrink-0"
-                aria-hidden={dup === 1 ? "true" : undefined}
-              >
-                {tickerText.map((item, idx) => (
-                  <span
-                    key={`${dup}-${idx}`}
-                    className="font-pill-label text-[12px] leading-none px-5 whitespace-nowrap inline-flex items-center gap-3"
-                  >
-                    <span
-                      className="inline-block w-2 h-2 rounded-full bg-electric-blue"
-                      aria-hidden="true"
-                    />
-                    {item}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setMarqueePlaying((v) => !v)}
-          aria-label={marqueePlaying ? "Jeda ticker status" : "Jalankan ticker status"}
-          aria-pressed={!marqueePlaying}
-          className="focus-on-dark shrink-0 h-9 px-3 bg-carbon text-paper-white border-l border-paper-white/30 font-pill-label text-[11px] inline-flex items-center gap-1.5 hover:bg-[#222222]"
-        >
-          {marqueePlaying ? (
-            <>
-              <IconPause className="w-3 h-3" />
-              <span>JEDA</span>
-            </>
-          ) : (
-            <>
-              <IconPlay className="w-3 h-3" />
-              <span>JALAN</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* Minimal Top Pill Navigation (No Sidebar per DESIGN_(2).md) */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
-        {/* Left: Circular Logo Mark + Brand Name */}
-        <div className="flex items-center gap-2.5 min-w-0">
+    <header className="sticky top-0 z-40 w-full bg-snow border-b border-cloud">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-4">
+        {/* Left: Minimal DRIMIT wordmark */}
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => onSelectTab("queue")}
             aria-label="Kembali ke Antrean DRIMIT"
-            className="slush-pill w-11 h-11 shrink-0 bg-paper-white text-carbon font-sculptural text-[22px] flex items-center justify-center hover:bg-sky-wash"
+            className="flex items-center gap-2.5 rounded-[14px] py-1 pr-2 hover:opacity-85 transition-opacity"
           >
-            D
+            <span className="w-9 h-9 rounded-[12px] bg-obsidian text-snow font-semibold text-[16px] flex items-center justify-center shrink-0">
+              D
+            </span>
+            <span className="font-semibold text-[18px] tracking-[-0.02em] text-obsidian">
+              drimit
+            </span>
           </button>
-          <div className="hidden sm:flex flex-col leading-tight">
-            <span className="font-pill-label text-[13px] text-carbon">
-              DRIMIT
-            </span>
-            <span className="text-[11px] text-carbon/75 tabular-nums-strict">
-              {activeProjectCount} proyek · 9:16 Cutaway
-            </span>
-          </div>
+          <span className="hidden xl:inline-flex items-center aw-badge-paper tabular-nums-strict text-steel">
+            {activeProjectCount} proyek
+          </span>
         </div>
 
-        {/* Center: Desktop Pill Nav Tabs */}
+        {/* Center: Clean Editorial Nav Links */}
         <nav
           aria-label="Navigasi utama studio"
-          className="hidden md:flex items-center gap-1.5"
+          className="hidden md:flex items-center gap-1"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
@@ -145,10 +81,10 @@ export function TopShell({
                 type="button"
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? "page" : undefined}
-                className={`slush-pill min-h-[44px] px-4 py-2 font-pill-label text-[12px] transition-colors ${
+                className={`min-h-[40px] px-4 rounded-[14px] text-[14px] transition-colors ${
                   isActive
-                    ? "bg-sky-wash text-carbon"
-                    : "bg-paper-white text-carbon hover:bg-soft-mist"
+                    ? "bg-paper text-obsidian font-medium"
+                    : "bg-transparent text-steel hover:text-obsidian hover:bg-subtle font-normal"
                 }`}
               >
                 {item.label}
@@ -157,31 +93,33 @@ export function TopShell({
           })}
         </nav>
 
-        {/* Right: Mode Indicator + Primary Filled Black CTA + Mobile Menu Trigger */}
-        <div className="flex items-center gap-2">
+        {/* Right: Mode Indicator + Rounded Pill Primary CTA + Mobile Trigger */}
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => onSelectTab("settings")}
-            title="Ubah mode Dry-Run atau Live API di Settings"
-            className={`hidden lg:inline-flex items-center gap-2 slush-pill min-h-[44px] px-3.5 font-pill-label text-[11px] ${
+            title="Atur mode Dry-Run atau Live API di Settings"
+            className={`hidden lg:inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-[12px] text-[12px] font-medium transition-colors ${
               isMockMode
-                ? "bg-sunburst text-carbon"
-                : "bg-mint-pop text-carbon"
+                ? "bg-paper text-graphite border border-cloud hover:border-mist"
+                : "bg-ember text-obsidian font-semibold"
             }`}
           >
             <span
-              className="w-2 h-2 rounded-full bg-carbon"
+              className={`w-1.5 h-1.5 rounded-full ${
+                isMockMode ? "bg-steel" : "bg-obsidian"
+              }`}
               aria-hidden="true"
             />
-            {isMockMode ? "MODE DRY-RUN ($0)" : "MODE LIVE API"}
+            {isMockMode ? "Dry-Run ($0)" : "Live API"}
           </button>
 
           <button
             type="button"
             onClick={onOpenNewTopic}
-            className="slush-cta-black min-h-[44px] px-4 sm:px-5 font-pill-label text-[12px] whitespace-nowrap"
+            className="aw-btn-primary-pill min-h-[42px] px-5 whitespace-nowrap"
           >
-            + TOPIK BARU
+            Topik baru
           </button>
 
           <button
@@ -190,22 +128,40 @@ export function TopShell({
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-studio-nav"
-            className="md:hidden slush-cta-ghost min-h-[44px] px-3.5 font-pill-label text-[12px]"
+            className="md:hidden aw-btn-neutral min-h-[44px] px-3.5 text-[14px]"
           >
-            {mobileMenuOpen ? "TUTUP" : "MENU"}
+            {mobileMenuOpen ? "Tutup" : "Menu"}
           </button>
         </div>
       </div>
 
-      {/* Mobile Navigation Sheet (R-03, R-32) */}
+      {/* Quiet Live SSE Event Ribbon (only shown when an active agent event exists) */}
+      {latestEventMessage && (
+        <div className="w-full bg-subtle border-t border-cloud">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-[12px] text-steel">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="w-2 h-2 rounded-full bg-ember shrink-0"
+                aria-hidden="true"
+              />
+              <span className="truncate font-medium text-graphite">
+                {latestEventMessage}
+              </span>
+            </div>
+            <span className="shrink-0 text-[11px] text-steel">Live SSE</span>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Navigation Sheet */}
       {mobileMenuOpen && (
         <div
           id="mobile-studio-nav"
-          className="md:hidden border-t border-carbon bg-sky-wash px-4 py-4"
+          className="md:hidden border-t border-cloud bg-snow px-4 py-4"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="font-pill-label text-[11px]">
-              NAVIGASI STUDIO
+            <span className="text-[12px] font-medium text-steel">
+              Navigasi Studio
             </span>
             <button
               type="button"
@@ -214,7 +170,7 @@ export function TopShell({
                 mobileTriggerRef.current?.focus();
               }}
               aria-label="Tutup menu navigasi"
-              className="slush-pill w-11 h-11 bg-paper-white flex items-center justify-center"
+              className="aw-btn-neutral w-11 h-11 flex items-center justify-center"
             >
               <IconClose />
             </button>
@@ -231,10 +187,10 @@ export function TopShell({
                     setMobileMenuOpen(false);
                   }}
                   aria-current={isActive ? "page" : undefined}
-                  className={`slush-pill min-h-[44px] px-4 font-pill-label text-[12px] text-center ${
+                  className={`min-h-[44px] px-4 rounded-[14px] text-[14px] font-medium text-left ${
                     isActive
-                      ? "bg-carbon text-paper-white"
-                      : "bg-paper-white text-carbon"
+                      ? "bg-obsidian text-snow"
+                      : "bg-paper text-graphite"
                   }`}
                 >
                   {item.label}
@@ -242,9 +198,9 @@ export function TopShell({
               );
             })}
           </nav>
-          <div className="mt-3 pt-3 border-t border-carbon flex items-center justify-between gap-2">
-            <span className="font-pill-label text-[11px]">
-              {isMockMode ? "MODE DRY-RUN ($0)" : "MODE LIVE API"}
+          <div className="mt-3 pt-3 border-t border-cloud flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-steel">
+              {isMockMode ? "Mode Dry-Run ($0)" : "Mode Live API"}
             </span>
             <button
               type="button"
@@ -252,9 +208,9 @@ export function TopShell({
                 onSelectTab("settings");
                 setMobileMenuOpen(false);
               }}
-              className="slush-cta-ghost min-h-[40px] px-3 font-pill-label text-[11px]"
+              className="aw-btn-neutral min-h-[40px] px-3 text-[13px]"
             >
-              ATUR PROVIDER
+              Atur provider
             </button>
           </div>
         </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckStampSticker, SlushRibbon } from "../SlushArtwork";
 
 export interface StyleBibleItem {
   id: string;
@@ -84,234 +83,210 @@ export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) 
   };
 
   return (
-    <div>
-      {/* Band 1: Sky Wash */}
-      <section className="w-full bg-sky-wash border-b border-carbon overflow-hidden">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 relative">
-          <SlushRibbon className="hidden md:block absolute top-3 right-8 w-[340px] h-auto pointer-events-none" />
-          <p className="font-pill-label text-[11px] mb-2">
-            KUNCI KONSISTENSI VISUAL 3D CUTAWAY
-          </p>
-          <h1 className="font-sculptural text-[clamp(48px,8vw,96px)] text-carbon">
-            STYLE BIBLE
-          </h1>
-          <p className="text-[16px] text-carbon max-w-2xl mt-3">
-            Setiap preset mengunci aturan pencahayaan, warna penampang material, sudut kamera 9:16, dan larangan teks di dalam gambar agar seluruh video channel punya identitas seragam.
-          </p>
-        </div>
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-14">
+      <section className="space-y-3 max-w-2xl">
+        <span className="aw-badge-ember inline-block">Visual Lock</span>
+        <h1 className="text-[clamp(36px,5vw,52px)] font-semibold leading-[1.15] tracking-[-0.02em] text-obsidian">
+          Style Bible 3D Cutaway
+        </h1>
+        <p className="text-[16px] text-steel">
+          Setiap preset mengunci aturan pencahayaan, warna penampang material, sudut kamera 9:16, dan larangan teks di dalam gambar agar seluruh video channel konsisten.
+        </p>
       </section>
 
-      {/* Band 2: Paper White — Active Presets */}
-      <section className="w-full bg-paper-white border-b border-carbon">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          {feedback && (
-            <div
-              role="status"
-              className="mb-5 bg-mint-pop text-carbon border border-carbon rounded-[16px] px-4 py-3 text-[13px] font-bold"
-            >
-              {feedback}
+      {feedback && (
+        <div
+          role="status"
+          className="bg-obsidian text-snow rounded-[16px] px-5 py-3.5 text-[14px] font-medium"
+        >
+          {feedback}
+        </div>
+      )}
+
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {styleBibles.map((sb) => (
+          <article
+            key={sb.id}
+            className="aw-card p-7 flex flex-col justify-between gap-5"
+          >
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[12px] text-steel">
+                    Voice: {sb.defaultVoiceId}
+                  </p>
+                  <h2 className="text-[20px] font-semibold text-obsidian mt-1">
+                    {sb.name}
+                  </h2>
+                </div>
+                {sb.isDefault && <span className="aw-badge-ember">Default</span>}
+              </div>
+
+              <p className="text-[14px] text-steel">{sb.description}</p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="aw-subtle-panel p-3.5">
+                  <p className="text-[12px] font-medium text-obsidian mb-1">
+                    Lighting prompt
+                  </p>
+                  <p className="text-[12px] text-steel">{sb.lightingPrompt}</p>
+                </div>
+                <div className="aw-subtle-panel p-3.5">
+                  <p className="text-[12px] font-medium text-obsidian mb-1">
+                    Aturan kamera 9:16
+                  </p>
+                  <p className="text-[12px] text-steel">{sb.cameraRules}</p>
+                </div>
+              </div>
+
+              <div className="aw-subtle-panel p-3.5">
+                <p className="text-[12px] font-medium text-obsidian mb-1">
+                  Negative prompt (anti-teks & anti-halusinasi)
+                </p>
+                <p className="text-[12px] text-steel">{sb.negativePrompt}</p>
+              </div>
+
+              {Object.keys(sb.materialRules).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(sb.materialRules).map(([k, v]) => (
+                    <span key={k} className="aw-badge-outline text-[11px]">
+                      <strong className="text-obsidian">{k}:</strong> {v}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {styleBibles.map((sb) => (
-              <article
-                key={sb.id}
-                className={`slush-card p-6 flex flex-col justify-between gap-4 ${
-                  sb.isDefault ? "bg-sky-wash/50" : "bg-paper-white"
-                }`}
+            {!sb.isDefault && (
+              <button
+                type="button"
+                onClick={() => handleSetDefault(sb.id)}
+                className="aw-btn-primary min-h-[42px] px-5 self-start"
               >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-pill-label text-[10px]">
-                        VOICE: {sb.defaultVoiceId}
-                      </p>
-                      <h2 className="font-bold text-[20px] mt-1">{sb.name}</h2>
-                    </div>
-                    {sb.isDefault && (
-                      <div className="inline-flex items-center gap-1.5 slush-pill bg-mint-pop px-3 py-1">
-                        <CheckStampSticker className="w-5 h-5" />
-                        <span className="font-pill-label text-[10px]">DEFAULT</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <p className="text-[14px] text-carbon/85">{sb.description}</p>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                    <div className="border border-carbon rounded-[16px] p-3 bg-paper-white">
-                      <p className="font-pill-label text-[10px] mb-1">
-                        LIGHTING PROMPT
-                      </p>
-                      <p className="text-[12px]">{sb.lightingPrompt}</p>
-                    </div>
-                    <div className="border border-carbon rounded-[16px] p-3 bg-paper-white">
-                      <p className="font-pill-label text-[10px] mb-1">
-                        ATURAN KAMERA 9:16
-                      </p>
-                      <p className="text-[12px]">{sb.cameraRules}</p>
-                    </div>
-                  </div>
-
-                  <div className="border border-carbon rounded-[16px] p-3 bg-lavender/60">
-                    <p className="font-pill-label text-[10px] mb-1">
-                      NEGATIVE PROMPT (ANTI-TEKS & ANTI-HALUSINASI)
-                    </p>
-                    <p className="text-[12px] font-medium">{sb.negativePrompt}</p>
-                  </div>
-
-                  {Object.keys(sb.materialRules).length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {Object.entries(sb.materialRules).map(([k, v]) => (
-                        <span
-                          key={k}
-                          className="slush-pill bg-paper-white px-3 py-1 text-[11px]"
-                        >
-                          <strong>{k}:</strong> {v}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {!sb.isDefault && (
-                  <button
-                    type="button"
-                    onClick={() => handleSetDefault(sb.id)}
-                    className="slush-cta-black min-h-[44px] px-5 font-pill-label text-[11px] self-start"
-                  >
-                    JADIKAN PRESET DEFAULT
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
-        </div>
+                Jadikan preset default
+              </button>
+            )}
+          </article>
+        ))}
       </section>
 
-      {/* Band 3: Concrete Gray — Create New Preset */}
-      <section className="w-full bg-concrete-gray">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <div className="slush-card p-6 sm:p-8 bg-paper-white max-w-3xl">
-            <p className="font-pill-label text-[11px] mb-1">TAMBAH PRESET BARU</p>
-            <h2 className="font-sculptural text-[40px] text-carbon mb-5">
-              BUAT STYLE BIBLE KUSTOM
-            </h2>
+      <section className="aw-card p-7 sm:p-9 max-w-3xl">
+        <p className="text-[13px] font-medium text-steel">Tambah preset baru</p>
+        <h2 className="text-[28px] font-semibold text-obsidian mt-1 mb-6">
+          Buat Style Bible kustom
+        </h2>
 
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="sb-name"
-                    className="block font-pill-label text-[11px] mb-1.5"
-                  >
-                    NAMA PRESET
-                  </label>
-                  <input
-                    id="sb-name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Contoh: Cutaway X-Ray Industrial v2"
-                    className="w-full min-h-[44px] px-4 bg-paper-white border border-carbon rounded-[16px] text-[14px]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="sb-voice"
-                    className="block font-pill-label text-[11px] mb-1.5"
-                  >
-                    ID SUARA NARATOR DEFAULT
-                  </label>
-                  <input
-                    id="sb-voice"
-                    type="text"
-                    required
-                    value={voiceId}
-                    onChange={(e) => setVoiceId(e.target.value)}
-                    className="w-full min-h-[44px] px-4 bg-paper-white border border-carbon rounded-[16px] text-[14px]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="sb-desc"
-                  className="block font-pill-label text-[11px] mb-1.5"
-                >
-                  DESKRIPSI KARAKTER VISUAL
-                </label>
-                <input
-                  id="sb-desc"
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Jelaskan warna material & pencahayaan khas preset ini"
-                  className="w-full min-h-[44px] px-4 bg-paper-white border border-carbon rounded-[16px] text-[14px]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="sb-lighting"
-                  className="block font-pill-label text-[11px] mb-1.5"
-                >
-                  LIGHTING PROMPT
-                </label>
-                <textarea
-                  id="sb-lighting"
-                  rows={2}
-                  value={lightingPrompt}
-                  onChange={(e) => setLightingPrompt(e.target.value)}
-                  className="w-full p-3.5 bg-paper-white border border-carbon rounded-[16px] text-[13px]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="sb-camera"
-                    className="block font-pill-label text-[11px] mb-1.5"
-                  >
-                    ATURAN KAMERA
-                  </label>
-                  <textarea
-                    id="sb-camera"
-                    rows={2}
-                    value={cameraRules}
-                    onChange={(e) => setCameraRules(e.target.value)}
-                    className="w-full p-3.5 bg-paper-white border border-carbon rounded-[16px] text-[13px]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="sb-negative"
-                    className="block font-pill-label text-[11px] mb-1.5"
-                  >
-                    NEGATIVE PROMPT
-                  </label>
-                  <textarea
-                    id="sb-negative"
-                    rows={2}
-                    value={negativePrompt}
-                    onChange={(e) => setNegativePrompt(e.target.value)}
-                    className="w-full p-3.5 bg-paper-white border border-carbon rounded-[16px] text-[13px]"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="slush-cta-black min-h-[46px] px-6 font-pill-label text-[12px]"
+        <form onSubmit={handleCreate} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="sb-name"
+                className="block text-[13px] font-medium text-graphite mb-1.5"
               >
-                {saving ? "MENYIMPAN PRESET..." : "SIMPAN STYLE BIBLE BARU"}
-              </button>
-            </form>
+                Nama preset
+              </label>
+              <input
+                id="sb-name"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Contoh: Cutaway X-Ray Industrial v2"
+                className="aw-input w-full min-h-[44px] px-4"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="sb-voice"
+                className="block text-[13px] font-medium text-graphite mb-1.5"
+              >
+                ID suara narator default
+              </label>
+              <input
+                id="sb-voice"
+                type="text"
+                required
+                value={voiceId}
+                onChange={(e) => setVoiceId(e.target.value)}
+                className="aw-input w-full min-h-[44px] px-4"
+              />
+            </div>
           </div>
-        </div>
+
+          <div>
+            <label
+              htmlFor="sb-desc"
+              className="block text-[13px] font-medium text-graphite mb-1.5"
+            >
+              Deskripsi karakter visual
+            </label>
+            <input
+              id="sb-desc"
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Jelaskan warna material & pencahayaan khas preset ini"
+              className="aw-input w-full min-h-[44px] px-4"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="sb-lighting"
+              className="block text-[13px] font-medium text-graphite mb-1.5"
+            >
+              Lighting prompt
+            </label>
+            <textarea
+              id="sb-lighting"
+              rows={2}
+              value={lightingPrompt}
+              onChange={(e) => setLightingPrompt(e.target.value)}
+              className="aw-input w-full p-3.5"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="sb-camera"
+                className="block text-[13px] font-medium text-graphite mb-1.5"
+              >
+                Aturan kamera
+              </label>
+              <textarea
+                id="sb-camera"
+                rows={2}
+                value={cameraRules}
+                onChange={(e) => setCameraRules(e.target.value)}
+                className="aw-input w-full p-3.5"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="sb-negative"
+                className="block text-[13px] font-medium text-graphite mb-1.5"
+              >
+                Negative prompt
+              </label>
+              <textarea
+                id="sb-negative"
+                rows={2}
+                value={negativePrompt}
+                onChange={(e) => setNegativePrompt(e.target.value)}
+                className="aw-input w-full p-3.5"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="aw-btn-primary min-h-[46px] px-6"
+          >
+            {saving ? "Menyimpan preset..." : "Simpan Style Bible baru"}
+          </button>
+        </form>
       </section>
     </div>
   );

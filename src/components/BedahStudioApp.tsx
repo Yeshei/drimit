@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { TopShell, type StudioTab } from "./TopShell";
 import { NewTopicModal } from "./NewTopicModal";
 import {
@@ -82,19 +82,16 @@ export function BedahStudioApp() {
     }
   }, []);
 
-  // Initial load
   useEffect(() => {
     fetchOverview();
   }, [fetchOverview]);
 
-  // Load selected project detail whenever activeProjectId changes
   useEffect(() => {
     if (activeProjectId) {
       fetchProjectDetail(activeProjectId);
     }
   }, [activeProjectId, fetchProjectDetail]);
 
-  // Real-time SSE connection for Top Marquee & Live Logs
   useEffect(() => {
     const es = new EventSource("/api/events");
     es.onmessage = (msg) => {
@@ -176,67 +173,51 @@ export function BedahStudioApp() {
     setActiveTab("studio");
   };
 
-  const marqueeItems = useMemo(() => {
-    const items: string[] = [];
-    if (liveEvents.length > 0) {
-      liveEvents.slice(0, 3).forEach((ev) => {
-        items.push(`${ev.agentRole.toUpperCase()}: ${ev.message.toUpperCase()}`);
-      });
-    }
-    if (overview) {
-      items.push(
-        overview.isMockMode
-          ? "MODE DRY-RUN AKTIF: $0.00 BIAYA API"
-          : "MODE LIVE API AKTIF (BYOK)"
-      );
-      items.push(
-        `${overview.projects.length} PROYEK · ${overview.topics.length} BANK TOPIK · 9:16 TIKTOK / REELS / SHORTS`
-      );
-    }
-    return items;
-  }, [liveEvents, overview]);
+  const latestEventMessage = liveEvents[0]
+    ? `${liveEvents[0].agentRole}: ${liveEvents[0].message}`
+    : null;
 
   return (
-    <div className="min-h-dvh flex flex-col bg-paper-white text-carbon">
+    <div className="min-h-dvh flex flex-col bg-paper text-graphite">
       <TopShell
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         isMockMode={overview?.isMockMode ?? true}
-        marqueeItems={marqueeItems}
+        latestEventMessage={latestEventMessage}
         onOpenNewTopic={() => setNewTopicOpen(true)}
         activeProjectCount={overview?.projects.length ?? 0}
       />
 
       <main id="main-content" className="flex-1">
         {overviewLoading && !overview ? (
-          <section className="w-full bg-sky-wash min-h-[65vh] flex items-center justify-center p-8">
-            <div className="slush-card p-8 max-w-md text-center">
-              <p className="font-sculptural text-[40px] text-carbon">
-                MENYIAPKAN DRIMIT...
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-24 flex justify-center">
+            <div className="aw-card p-8 max-w-md text-center">
+              <p className="text-[22px] font-semibold text-obsidian">
+                Menyiapkan drimit...
               </p>
-              <p className="text-[14px] text-carbon/80 mt-2">
-                Membuka SQLite lokal, Style Bible 3D Cutaway, dan antrean agent.
+              <p className="text-[14px] text-steel mt-2">
+                Membuka database lokal, preset 3D cutaway, dan antrean agent.
               </p>
             </div>
-          </section>
+          </div>
         ) : overviewError || !overview ? (
-          <section className="w-full bg-sky-wash min-h-[65vh] flex items-center justify-center p-8">
-            <div className="slush-card p-8 max-w-md text-center">
-              <p className="font-sculptural text-[38px] text-carbon">
-                KONEKSI STUDIO TERGANGGU
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-24 flex justify-center">
+            <div className="aw-card p-8 max-w-md text-center">
+              <p className="text-[22px] font-semibold text-obsidian">
+                Koneksi studio terganggu
               </p>
-              <p className="text-[14px] text-carbon/80 mt-2">
+              <p className="text-[14px] text-steel mt-2">
                 {overviewError || "Tidak dapat membaca state studio."}
               </p>
               <button
                 type="button"
                 onClick={fetchOverview}
-                className="slush-cta-black min-h-[44px] px-6 mt-5 font-pill-label text-[12px]"
+                className="aw-btn-primary min-h-[44px] px-6 mt-5"
               >
-                COBA MUAT ULANG
+                Coba muat ulang
               </button>
             </div>
-          </section>
+          </div>
         ) : (
           <>
             {activeTab === "queue" && (
@@ -294,12 +275,12 @@ export function BedahStudioApp() {
         )}
       </main>
 
-      <footer className="w-full bg-paper-white border-t border-carbon">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-[12px]">
-          <p className="font-pill-label text-[11px]">
-            DRIMIT · MULTI-AGENT 3D CUTAWAY AUTOMATION
+      <footer className="w-full bg-snow border-t border-cloud mt-16">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-3 text-[13px] text-steel">
+          <p className="font-medium text-obsidian">
+            drimit · Studio Multi-Agent 3D Cutaway
           </p>
-          <p className="text-carbon/75">
+          <p>
             Fase 1: TikTok, Instagram Reels & YouTube Shorts (9:16 Bahasa Indonesia)
           </p>
         </div>

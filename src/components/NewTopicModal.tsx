@@ -57,7 +57,9 @@ export function NewTopicModal({
     e.preventDefault();
     setErrorMsg(null);
     if (title.trim().length < 5) {
-      setErrorMsg("Tuliskan judul topik minimal 5 karakter agar Agent Riset punya konteks jelas.");
+      setErrorMsg(
+        "Tuliskan judul topik minimal 5 karakter agar Agent Riset punya konteks jelas."
+      );
       return;
     }
     setSubmitting(true);
@@ -71,7 +73,9 @@ export function NewTopicModal({
       setTitle("");
       onClose();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal membuat proyek baru.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal membuat proyek baru."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -79,7 +83,7 @@ export function NewTopicModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-carbon/55 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-obsidian/45 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-topic-modal-title"
@@ -87,17 +91,17 @@ export function NewTopicModal({
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="w-full max-w-xl bg-paper-white border border-carbon rounded-[30px] overflow-hidden">
-        <div className="bg-sky-wash border-b border-carbon px-6 py-5 flex items-start justify-between gap-4">
+      <div className="w-full max-w-xl aw-card p-7 sm:p-8">
+        <div className="flex items-start justify-between gap-4 pb-5 border-b border-cloud">
           <div>
-            <p className="font-pill-label text-[11px] mb-1">
-              PIPELINE 6 AGENT · FORMAT 9:16
-            </p>
+            <span className="aw-badge-ember inline-block mb-2">
+              Pipeline 9:16
+            </span>
             <h2
               id="new-topic-modal-title"
-              className="font-sculptural text-[36px] sm:text-[44px] text-carbon"
+              className="text-[28px] sm:text-[32px] font-semibold leading-[1.2] text-obsidian"
             >
-              MULAI TOPIK BARU
+              Mulai topik baru
             </h2>
           </div>
           <button
@@ -105,19 +109,19 @@ export function NewTopicModal({
             onClick={onClose}
             disabled={submitting}
             aria-label="Tutup dialog topik baru"
-            className="slush-pill w-11 h-11 bg-paper-white flex items-center justify-center shrink-0 hover:bg-soft-mist"
+            className="aw-btn-neutral w-11 h-11 flex items-center justify-center shrink-0"
           >
             <IconClose />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="pt-6 space-y-5">
           <div>
             <label
               htmlFor="topic-title-input"
-              className="block font-pill-label text-[12px] mb-2"
+              className="block text-[13px] font-medium text-graphite mb-2"
             >
-              JUDUL TOPIK &quot;HOW THE WORLD WORKS&quot;
+              Judul topik &quot;How the World Works&quot;
             </label>
             <input
               id="topic-title-input"
@@ -128,10 +132,10 @@ export function NewTopicModal({
               required
               minLength={5}
               maxLength={160}
-              className="w-full min-h-[46px] px-4 py-2.5 bg-paper-white border border-carbon rounded-[16px] text-[15px] text-carbon placeholder:text-carbon/50"
+              className="aw-input w-full min-h-[46px] px-4 py-2.5 placeholder:text-fog"
             />
-            <p className="text-[12px] text-carbon/75 mt-1.5">
-              Agent 2 (Tech Researcher) dan Agent 3 (Scriptwriter ID) akan otomatis berjalan lalu berhenti di Gate 1 untuk review kamu.
+            <p className="text-[12px] text-steel mt-2">
+              Agent 2 (Tech Researcher) dan Agent 3 (Scriptwriter ID) akan otomatis menyusun riset & storyboard, lalu berhenti di Gate 1 untuk review kamu.
             </p>
           </div>
 
@@ -139,15 +143,15 @@ export function NewTopicModal({
             <div>
               <label
                 htmlFor="topic-category-select"
-                className="block font-pill-label text-[12px] mb-2"
+                className="block text-[13px] font-medium text-graphite mb-2"
               >
-                KATEGORI REKAYASA
+                Kategori rekayasa
               </label>
               <select
                 id="topic-category-select"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as TopicCategory)}
-                className="w-full min-h-[46px] px-4 bg-paper-white border border-carbon rounded-[16px] text-[14px] font-medium text-carbon"
+                className="aw-input w-full min-h-[46px] px-3.5"
               >
                 {(Object.keys(CATEGORY_LABELS) as TopicCategory[]).map((key) => (
                   <option key={key} value={key}>
@@ -160,15 +164,15 @@ export function NewTopicModal({
             <div>
               <label
                 htmlFor="topic-style-select"
-                className="block font-pill-label text-[12px] mb-2"
+                className="block text-[13px] font-medium text-graphite mb-2"
               >
-                PRESET 3D CUTAWAY
+                Preset 3D cutaway
               </label>
               <select
                 id="topic-style-select"
                 value={styleBibleId}
                 onChange={(e) => setStyleBibleId(e.target.value)}
-                className="w-full min-h-[46px] px-4 bg-paper-white border border-carbon rounded-[16px] text-[14px] font-medium text-carbon"
+                className="aw-input w-full min-h-[46px] px-3.5"
               >
                 {styleBibles.map((sb) => (
                   <option key={sb.id} value={sb.id}>
@@ -179,44 +183,42 @@ export function NewTopicModal({
             </div>
           </div>
 
-          <div className="bg-lavender border border-carbon rounded-[20px] p-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="aw-subtle-panel p-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="font-pill-label text-[11px]">FORMAT TARGET FASE 1</p>
-              <p className="text-[13px] font-bold">
-                Vertical Short 9:16 (TikTok, Instagram Reels, YouTube Shorts)
+              <p className="text-[12px] text-steel">Format target Fase 1</p>
+              <p className="text-[14px] font-medium text-obsidian">
+                Vertical Short 9:16 (TikTok, Reels, YouTube Shorts)
               </p>
             </div>
-            <span className="slush-pill bg-paper-white px-3 py-1 font-pill-label text-[11px]">
-              1080x1920 · ID
-            </span>
+            <span className="aw-badge-outline">1080x1920 · ID</span>
           </div>
 
           {errorMsg && (
             <div
               role="alert"
-              className="bg-ember text-carbon border border-carbon rounded-[16px] px-4 py-3 text-[13px] font-bold"
+              className="bg-graphite text-snow rounded-[14px] px-4 py-3 text-[13px] font-medium"
             >
               {errorMsg}
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="slush-cta-ghost min-h-[44px] px-5 font-pill-label text-[12px]"
+              className="aw-btn-neutral min-h-[44px] px-5"
             >
-              BATAL
+              Batal
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="slush-cta-black min-h-[44px] px-6 font-pill-label text-[12px]"
+              className="aw-btn-primary min-h-[44px] px-6"
             >
               {submitting
-                ? "MENJALANKAN RISET & SCRIPT..."
-                : "JALANKAN AGENT 2 & 3"}
+                ? "Menjalankan Riset & Script..."
+                : "Jalankan Agent 2 & 3"}
             </button>
           </div>
         </form>

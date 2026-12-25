@@ -2,12 +2,10 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  CheckStampSticker,
   IconCopy,
   IconDownload,
   IconRefresh,
   IconShield,
-  SlushRibbon,
 } from "../SlushArtwork";
 import {
   VerticalPreviewPlayer,
@@ -166,41 +164,44 @@ export function StudioView({
 
   if (loading && !bundle) {
     return (
-      <section className="w-full bg-sky-wash min-h-[60vh] flex items-center justify-center p-8">
-        <div className="slush-card p-8 max-w-md text-center">
-          <p className="font-sculptural text-[36px]">MEMUAT STUDIO...</p>
-          <p className="text-[14px] mt-2 text-carbon/80">
-            Mengambil Knowledge Pack, storyboard 9:16, dan aset versi terakhir dari SQLite.
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-24 flex justify-center">
+        <div className="aw-card p-8 max-w-md text-center">
+          <p className="text-[22px] font-semibold text-obsidian">
+            Memuat Studio...
+          </p>
+          <p className="text-[14px] mt-2 text-steel">
+            Mengambil Knowledge Pack, storyboard 9:16, dan versi aset terakhir.
           </p>
         </div>
-      </section>
+      </div>
     );
   }
 
   if (error || !bundle) {
     return (
-      <section className="w-full bg-sky-wash min-h-[60vh] flex items-center justify-center p-8">
-        <div className="slush-card p-8 max-w-lg text-center">
-          <p className="font-sculptural text-[38px]">
-            {error ? "GAGAL MEMUAT PROYEK" : "PILIH PROYEK DULU"}
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-24 flex justify-center">
+        <div className="aw-card p-8 max-w-lg text-center">
+          <p className="text-[22px] font-semibold text-obsidian">
+            {error ? "Gagal memuat proyek" : "Pilih proyek terlebih dahulu"}
           </p>
-          <p className="text-[14px] mt-2 text-carbon/80">
+          <p className="text-[14px] mt-2 text-steel">
             {error ||
-              "Belum ada proyek yang dipilih di Studio. Buka Antrean untuk memilih atau membuat topik baru."}
+              "Belum ada proyek yang dipilih. Buka Antrean untuk memilih atau membuat topik baru."}
           </p>
           <button
             type="button"
             onClick={onOpenQueue}
-            className="slush-cta-black min-h-[44px] px-6 mt-5 font-pill-label text-[12px]"
+            className="aw-btn-primary min-h-[44px] px-6 mt-5"
           >
-            BUKA ANTREAN PRODUKSI
+            Buka Antrean
           </button>
         </div>
-      </section>
+      </div>
     );
   }
 
-  const { project, knowledgePack, scenes, compliance, jobs, preFlightCosts } = bundle;
+  const { project, knowledgePack, scenes, compliance, jobs, preFlightCosts } =
+    bundle;
   const stageIdx = getStageIndex(project.currentStage);
   const i2vCount = scenes.filter((s) => s.motionMode === "i2v").length;
   const stillCount = scenes.filter((s) => s.motionMode === "still_25d").length;
@@ -221,7 +222,9 @@ export function StudioView({
       }
       await onRefresh();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Gagal menyimpan scene.");
+      setActionError(
+        err instanceof Error ? err.message : "Gagal menyimpan scene."
+      );
     } finally {
       setSavingSceneId(null);
     }
@@ -242,7 +245,9 @@ export function StudioView({
       }
       await onRefresh();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Gagal regenerasi scene.");
+      setActionError(
+        err instanceof Error ? err.message : "Gagal regenerasi scene."
+      );
     } finally {
       setRegenSceneId(null);
     }
@@ -259,7 +264,9 @@ export function StudioView({
       if (!res.ok) throw new Error("Gagal memperbarui proyek.");
       await onRefresh();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Gagal memperbarui proyek.");
+      setActionError(
+        err instanceof Error ? err.message : "Gagal memperbarui proyek."
+      );
     }
   };
 
@@ -282,7 +289,9 @@ export function StudioView({
       setGateModal(null);
       await onRefresh();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Gagal memproses gate.");
+      setActionError(
+        err instanceof Error ? err.message : "Gagal memproses gate."
+      );
     } finally {
       setAdvancingGate(false);
     }
@@ -302,30 +311,19 @@ export function StudioView({
     if (project.currentStage === "gate_1" || project.currentStage === "script") {
       return {
         gate: "gate_1" as const,
-        label: "APPROVE GATE 1: GENERATE 3D KEYFRAMES",
-        modalTitle: "APPROVE GATE 1 -> AGENT 4A",
-        modalDesc:
-          "Agent 4A akan membuat 1 Master Style Anchor dan Keyframe 3D Cutaway untuk setiap scene. Kamu masih bisa inspeksi & regenerasi satuan di Gate 2 sebelum render video.",
-        estimate: preFlightCosts.gate1,
+        label: "Approve Gate 1: Generate Keyframes",
       };
     }
     if (project.currentStage === "gate_2" || project.currentStage === "keyframe") {
       return {
         gate: "gate_2" as const,
-        label: "APPROVE GATE 2: PRODUKSI VIDEO & AUDIO ID",
-        modalTitle: "APPROVE GATE 2 -> AGENT 4B, 5 & 6",
-        modalDesc: `Pipeline akan memproses ${i2vCount} klip I2V Hero, ${stillCount} animasi 2.5D hemat, Voiceover Bahasa Indonesia + Word Sync, dan Audit Compliance 3 platform.`,
-        estimate: preFlightCosts.gate2,
+        label: "Approve Gate 2: Produksi Video & Audio",
       };
     }
     if (project.currentStage === "gate_3" || project.currentStage === "assembly") {
       return {
         gate: "gate_3" as const,
-        label: "APPROVE GATE 3: FINALISASI EXPORT PACK",
-        modalTitle: "APPROVE GATE 3 -> EXPORT PACK FINAL",
-        modalDesc:
-          "Mengemas komposisi akhir 1080x1920, Cover 9:16, dan Metadata siap upload untuk TikTok, Instagram Reels, dan YouTube Shorts.",
-        estimate: preFlightCosts.gate3,
+        label: "Approve Gate 3: Finalisasi Export Pack",
       };
     }
     return null;
@@ -336,826 +334,812 @@ export function StudioView({
   );
 
   return (
-    <div>
-      {/* BAND 1: SKY WASH (#dceeff) */}
-      <section className="w-full bg-sky-wash border-b border-carbon overflow-hidden">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative">
-          <SlushRibbon className="hidden lg:block absolute top-16 right-8 w-[300px] h-auto pointer-events-none opacity-85" />
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10">
+      {/* Studio Project Header Card (Snow 36px, hairline #ececee) */}
+      <section className="aw-card p-6 sm:p-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label htmlFor="studio-project-switcher" className="sr-only">
+              Ganti proyek aktif di Studio
+            </label>
+            <select
+              id="studio-project-switcher"
+              value={project.id}
+              onChange={(e) => {
+                setActiveSceneId(null);
+                onSwitchProject(e.target.value);
+              }}
+              className="aw-input min-h-[40px] px-3.5 text-[13px] font-medium max-w-[280px] sm:max-w-[380px]"
+            >
+              {allProjects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 relative z-10">
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="studio-project-switcher" className="sr-only">
-                Ganti proyek aktif di Studio
-              </label>
-              <select
-                id="studio-project-switcher"
-                value={project.id}
-                onChange={(e) => {
-                  setActiveSceneId(null);
-                  onSwitchProject(e.target.value);
-                }}
-                className="slush-pill min-h-[42px] px-4 bg-paper-white text-[12px] font-bold text-carbon max-w-[300px] sm:max-w-[420px]"
+            <span className="aw-badge-ember">
+              {STAGE_LABELS[project.currentStage]}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-[12px] tabular-nums-strict">
+            <span
+              className={
+                over60s ? "aw-badge-ember" : "aw-badge-paper"
+              }
+            >
+              Durasi {project.targetDurationSec} / 60 dtk
+            </span>
+            <span className="aw-badge-paper">
+              Hybrid {i2vCount} I2V + {stillCount} 2.5D
+            </span>
+            <span className="aw-badge-paper">
+              Biaya ${project.actualCostUsd.toFixed(2)}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+          <div className="space-y-1.5 max-w-2xl">
+            <h1 className="text-[28px] sm:text-[36px] font-semibold leading-[1.2] tracking-[-0.02em] text-obsidian">
+              {project.title}
+            </h1>
+            {bundle.styleBible && (
+              <p className="text-[14px] text-steel">
+                Style Lock: {bundle.styleBible.name} · Format 9:16 (TikTok, Reels, Shorts)
+              </p>
+            )}
+          </div>
+
+          <div className="shrink-0">
+            {nextGateButton ? (
+              <button
+                type="button"
+                onClick={() => setGateModal(nextGateButton.gate)}
+                className="aw-btn-primary min-h-[46px] px-6"
               >
-                {allProjects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-
-              <span className="slush-pill bg-lavender px-3 py-1.5 font-pill-label text-[11px]">
-                {STAGE_LABELS[project.currentStage]}
+                {nextGateButton.label}
+              </button>
+            ) : (
+              <span className="aw-badge-ember inline-flex items-center px-4 py-2.5 text-[13px]">
+                Export Pack siap tayang
               </span>
-            </div>
+            )}
+          </div>
+        </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`slush-pill px-3.5 py-1.5 font-pill-label text-[11px] tabular-nums-strict ${
-                  over60s ? "bg-ember text-carbon" : "bg-paper-white text-carbon"
+        {/* Clean 6-Agent Progress Bar (Monochrome Zinc + Active Obsidian) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-cloud">
+          {AGENT_ROSTER.map((ag, idx) => {
+            const agentDoneThreshold = [0, 2, 4, 6, 7, 9][idx];
+            const isCompleted = stageIdx >= agentDoneThreshold;
+            const isCurrent =
+              (idx === 0 && stageIdx === 0) ||
+              (idx === 1 && stageIdx === 1) ||
+              (idx === 2 && (stageIdx === 2 || stageIdx === 3)) ||
+              (idx === 3 && (stageIdx === 4 || stageIdx === 5)) ||
+              (idx === 4 && stageIdx === 6) ||
+              (idx === 5 && stageIdx >= 7);
+
+            return (
+              <div
+                key={ag.role}
+                className={`rounded-[16px] px-3.5 py-2.5 border transition-colors ${
+                  isCurrent
+                    ? "bg-obsidian text-snow border-obsidian"
+                    : isCompleted
+                    ? "bg-paper text-obsidian border-cloud"
+                    : "bg-subtle text-steel border-cloud"
                 }`}
               >
-                DURASI: {project.targetDurationSec} / 60 DTK
-              </span>
-              <span className="slush-pill bg-paper-white px-3.5 py-1.5 font-pill-label text-[11px] tabular-nums-strict">
-                HYBRID: {i2vCount} I2V + {stillCount} 2.5D
-              </span>
-              <span className="slush-pill bg-paper-white px-3.5 py-1.5 font-pill-label text-[11px] tabular-nums-strict">
-                BIAYA AKTUAL: ${project.actualCostUsd.toFixed(2)}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 relative z-10">
-            <div className="max-w-3xl">
-              <h1 className="font-sculptural-title text-[clamp(32px,4.6vw,58px)] text-carbon">
-                {project.title}
-              </h1>
-              {bundle.styleBible && (
-                <p className="text-[13px] font-bold text-carbon/80 mt-2">
-                  Style Lock: {bundle.styleBible.name} · Format 9:16 (TikTok / Reels / Shorts)
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {nextGateButton ? (
-                <button
-                  type="button"
-                  onClick={() => setGateModal(nextGateButton.gate)}
-                  className="slush-cta-black min-h-[48px] px-6 font-pill-label text-[12px]"
-                >
-                  {nextGateButton.label}
-                </button>
-              ) : (
-                <div className="slush-pill bg-mint-pop text-carbon px-4 py-2.5 inline-flex items-center gap-2">
-                  <CheckStampSticker className="w-6 h-6" />
-                  <span className="font-pill-label text-[12px]">
-                    EXPORT PACK SIAP TAYANG
+                <div className="flex items-center justify-between gap-1 text-[11px]">
+                  <span className="tabular-nums-strict font-medium">
+                    {ag.code} · {ag.shortName}
                   </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 6-Agent Sticker Stepper */}
-          <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            {AGENT_ROSTER.map((ag, idx) => {
-              const agentDoneThreshold = [0, 2, 4, 6, 7, 9][idx];
-              const isCompleted = stageIdx >= agentDoneThreshold;
-              const isCurrent =
-                (idx === 0 && stageIdx === 0) ||
-                (idx === 1 && stageIdx === 1) ||
-                (idx === 2 && (stageIdx === 2 || stageIdx === 3)) ||
-                (idx === 3 && (stageIdx === 4 || stageIdx === 5)) ||
-                (idx === 4 && stageIdx === 6) ||
-                (idx === 5 && stageIdx >= 7);
-
-              return (
-                <div
-                  key={ag.role}
-                  style={{
-                    backgroundColor: isCurrent || isCompleted ? ag.bgHex : "#ffffff",
-                    color: isCurrent || isCompleted ? ag.textHex : "#000000",
-                  }}
-                  className="border border-carbon rounded-[16px] px-3 py-2 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <p className="font-pill-label text-[9px] truncate">
-                      {ag.code} · {ag.shortName}
-                    </p>
-                    <p className="text-[11px] font-bold truncate">
-                      {isCurrent
-                        ? "AKTIF"
-                        : isCompleted
-                        ? "SELESAI"
-                        : "MENUNGGU"}
-                    </p>
-                  </div>
                   {isCurrent && (
-                    <span className="slush-pill bg-paper-white text-carbon px-2 py-0.5 font-pill-label text-[9px] shrink-0">
-                      NOW
-                    </span>
+                    <span className="w-2 h-2 rounded-full bg-ember shrink-0" />
                   )}
                 </div>
+                <p
+                  className={`text-[12px] font-medium mt-1 ${
+                    isCurrent
+                      ? "text-mist"
+                      : isCompleted
+                      ? "text-steel"
+                      : "text-steel"
+                  }`}
+                >
+                  {isCurrent ? "Aktif" : isCompleted ? "Selesai" : "Menunggu"}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+
+        {over60s && (
+          <div
+            role="alert"
+            className="bg-graphite text-snow rounded-[14px] px-4 py-3 text-[13px]"
+          >
+            Peringatan durasi: Total {project.targetDurationSec} detik melebihi batas ideal 60 detik Shorts/Reels. Sesuaikan durasi di tab Script & Dual-TTS.
+          </div>
+        )}
+
+        {actionError && (
+          <div
+            role="alert"
+            className="bg-graphite text-snow rounded-[14px] px-4 py-3 text-[13px]"
+          >
+            {actionError}
+          </div>
+        )}
+      </section>
+
+      {/* Main Split Workspace: Left 7 cols Editor + Right 5 cols Sticky 9:16 Preview */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-7 xl:col-span-8 space-y-5 min-w-0">
+          {/* Clean Editorial Tab Bar */}
+          <div
+            role="tablist"
+            aria-label="Panel kerja Studio"
+            className="bg-snow border border-cloud rounded-[20px] p-1.5 flex flex-wrap gap-1"
+          >
+            {[
+              { id: "research" as const, label: "1. Riset" },
+              { id: "script" as const, label: "2. Script & Dual-TTS" },
+              { id: "keyframes" as const, label: "3. Keyframes 3D" },
+              { id: "callouts" as const, label: "4. Callout & Caption" },
+            ].map((tab) => {
+              const active = workspaceTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setWorkspaceTab(tab.id)}
+                  className={`flex-1 min-w-[120px] min-h-[42px] px-3.5 rounded-[14px] text-[13px] font-medium transition-colors ${
+                    active
+                      ? "bg-obsidian text-snow"
+                      : "bg-transparent text-steel hover:text-obsidian hover:bg-subtle"
+                  }`}
+                >
+                  {tab.label}
+                </button>
               );
             })}
           </div>
 
-          {over60s && (
-            <div
-              role="alert"
-              className="mt-4 bg-ember text-carbon border border-carbon rounded-[16px] px-4 py-2.5 text-[13px] font-bold"
-            >
-              Peringatan Durasi: Total estimasi {project.targetDurationSec} detik melebihi batas ideal 60 detik Shorts/Reels. Kurangi durasi di tab Script & Dual-TTS.
-            </div>
-          )}
-
-          {actionError && (
-            <div
-              role="alert"
-              className="mt-4 bg-ember text-carbon border border-carbon rounded-[16px] px-4 py-2.5 text-[13px] font-bold"
-            >
-              {actionError}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* BAND 2: PAPER WHITE (#ffffff) — Asymmetric 62/38 Split Studio Workspace */}
-      <section className="w-full bg-paper-white border-b border-carbon">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* LEFT 62% (7 cols): Stage Tabs + Editors */}
-            <div className="lg:col-span-7 xl:col-span-8 space-y-5 min-w-0">
-              {/* Workspace Tab Pills */}
-              <div
-                role="tablist"
-                aria-label="Panel kerja Studio"
-                className="flex flex-wrap gap-2"
-              >
-                {[
-                  { id: "research" as const, label: "1. RISET (KNOWLEDGE PACK)" },
-                  { id: "script" as const, label: "2. SCRIPT & DUAL-TTS" },
-                  { id: "keyframes" as const, label: "3. 3D KEYFRAMES (GATE 2)" },
-                  { id: "callouts" as const, label: "4. CALLOUT & CAPTION" },
-                ].map((tab) => {
-                  const active = workspaceTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setWorkspaceTab(tab.id)}
-                      className={`slush-pill min-h-[44px] px-4 font-pill-label text-[11px] ${
-                        active
-                          ? "bg-carbon text-paper-white"
-                          : "bg-paper-white text-carbon hover:bg-soft-mist"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* TAB 1: RESEARCH (KNOWLEDGE PACK) */}
-              {workspaceTab === "research" && (
-                <div className="space-y-4">
-                  {!knowledgePack ? (
-                    <div className="slush-card p-6 bg-soft-mist">
-                      <p className="font-bold">Knowledge Pack belum dibuat.</p>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="slush-card p-5 bg-lavender">
-                        <p className="font-pill-label text-[11px] mb-1">
-                          LAYER 1 · CANONICAL KNOWLEDGE PACK (FORMAT-AGNOSTIC)
-                        </p>
-                        <p className="text-[15px] font-medium leading-relaxed text-carbon">
-                          {knowledgePack.summaryId}
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="slush-card p-5">
-                          <h2 className="font-pill-label text-[12px] mb-3">
-                            KOMPONEN & WARNA PENAMPANG 3D
-                          </h2>
-                          <ul className="space-y-2.5">
-                            {knowledgePack.components.map((comp, i) => (
-                              <li
-                                key={i}
-                                className="border border-carbon rounded-[16px] p-3 flex items-start gap-3"
-                              >
-                                <span
-                                  style={{ backgroundColor: comp.cutawayColor }}
-                                  className="w-5 h-5 rounded-full border border-carbon shrink-0 mt-0.5"
-                                  aria-hidden="true"
-                                />
-                                <div>
-                                  <p className="font-bold text-[14px]">{comp.name}</p>
-                                  <p className="text-[12px] text-carbon/80 mt-0.5">
-                                    {comp.function}
-                                  </p>
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
-                        <div className="slush-card p-5">
-                          <h2 className="font-pill-label text-[12px] mb-3">
-                            URUTAN MEKANISME KAUSAL
-                          </h2>
-                          <ol className="space-y-2.5">
-                            {knowledgePack.mechanismSteps.map((st) => (
-                              <li
-                                key={st.step}
-                                className="border border-carbon rounded-[16px] p-3 bg-sky-wash/50"
-                              >
-                                <p className="font-bold text-[13px]">
-                                  {st.step}. {st.title}
-                                </p>
-                                <p className="text-[12px] text-carbon/80 mt-0.5">
-                                  {st.explanation}
-                                </p>
-                              </li>
-                            ))}
-                          </ol>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="slush-card p-5">
-                          <h2 className="font-pill-label text-[12px] mb-3">
-                            KAMUS FONETIK TTS INDONESIA
-                          </h2>
-                          <ul className="space-y-2">
-                            {knowledgePack.glossary.map((g, i) => (
-                              <li
-                                key={i}
-                                className="flex items-start justify-between gap-2 text-[13px] border-b border-carbon/20 pb-2 last:border-b-0"
-                              >
-                                <div>
-                                  <p className="font-bold">{g.term}</p>
-                                  <p className="text-[12px] text-carbon/75">{g.meaning}</p>
-                                </div>
-                                <span className="slush-pill bg-sunburst px-2.5 py-0.5 font-pill-label text-[10px] shrink-0">
-                                  {g.phoneticId}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
-                        <div className="slush-card p-5">
-                          <h2 className="font-pill-label text-[12px] mb-3">
-                            ANALOGI SKALA & FAKTA TERVERIFIKASI
-                          </h2>
-                          <ul className="space-y-2 text-[13px] list-disc pl-5">
-                            {knowledgePack.scaleAnalogies.map((a, i) => (
-                              <li key={`an-${i}`} className="font-bold">
-                                {a}
-                              </li>
-                            ))}
-                            {knowledgePack.verifiedFacts.map((f, i) => (
-                              <li key={`vf-${i}`}>{f}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      </div>
-                    </>
-                  )}
+          {/* TAB 1: RESEARCH (KNOWLEDGE PACK) */}
+          {workspaceTab === "research" && (
+            <div className="space-y-5">
+              {!knowledgePack ? (
+                <div className="aw-card p-7">
+                  <p className="text-[15px] font-medium text-obsidian">
+                    Knowledge Pack belum tersedia.
+                  </p>
                 </div>
-              )}
+              ) : (
+                <>
+                  <div className="aw-card p-7 space-y-2">
+                    <span className="aw-badge-paper inline-block">
+                      Layer 1 · Canonical Knowledge Pack
+                    </span>
+                    <p className="text-[15px] leading-[1.6] text-graphite pt-1">
+                      {knowledgePack.summaryId}
+                    </p>
+                  </div>
 
-              {/* TAB 2: SCRIPT & DUAL-TTS EDITOR (GATE 1) */}
-              {workspaceTab === "script" && (
-                <div className="space-y-4">
-                  {/* Hook Selector */}
-                  {bundle.topic && bundle.topic.hookOptions.length > 0 && (
-                    <div className="slush-card p-5 bg-sky-wash">
-                      <p className="font-pill-label text-[11px] mb-2">
-                        PILIH HOOK 3 DETIK (AGENT 1 SCOUT)
-                      </p>
-                      <div className="space-y-2">
-                        {bundle.topic.hookOptions.map((hook, idx) => {
-                          const isSelected = project.selectedHook === hook;
-                          return (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => updateProject({ selectedHook: hook })}
-                              className={`w-full text-left border border-carbon rounded-[16px] px-4 py-3 text-[13px] font-medium transition-colors ${
-                                isSelected
-                                  ? "bg-carbon text-paper-white"
-                                  : "bg-paper-white text-carbon hover:bg-soft-mist"
-                              }`}
-                            >
-                              {hook}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Scene Dual-Script Cards */}
-                  {scenes.map((sc) => (
-                    <SceneScriptCard
-                      key={sc.id}
-                      scene={sc}
-                      isActive={selectedScene?.id === sc.id}
-                      isSaving={savingSceneId === sc.id}
-                      onFocus={() => setActiveSceneId(sc.id)}
-                      onSave={(patch) => updateScene(sc.id, patch)}
-                    />
-                  ))}
-                </div>
-              )}
-
-              {/* TAB 3: 3D KEYFRAMES & HYBRID MOTION (GATE 2) */}
-              {workspaceTab === "keyframes" && (
-                <div className="space-y-5">
-                  {/* Master Style Anchor Card */}
-                  <div className="slush-card p-4 bg-sky-wash flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                    {project.masterAnchorUrl ? (
-                      <img
-                        src={project.masterAnchorUrl}
-                        alt="Master Style Anchor 3D Cutaway"
-                        width={84}
-                        height={148}
-                        className="w-[84px] h-[148px] object-cover rounded-[16px] border border-carbon bg-paper-white shrink-0"
-                      />
-                    ) : (
-                      <div className="w-[84px] h-[148px] rounded-[16px] border border-carbon bg-paper-white flex items-center justify-center text-center p-2 text-[10px] font-bold shrink-0">
-                        ANCHOR BELUM DIBUAT
-                      </div>
-                    )}
-                    <div className="space-y-1.5">
-                      <span className="slush-pill bg-ember text-carbon px-2.5 py-0.5 font-pill-label text-[10px]">
-                        MASTER STYLE ANCHOR · ANTI-HALUSINASI
-                      </span>
-                      <h2 className="font-bold text-[16px]">
-                        Referensi Konsistensi Material & Sudut 3D Cutaway
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="aw-card p-7 space-y-4">
+                      <h2 className="text-[16px] font-semibold text-obsidian">
+                        Komponen & material penampang
                       </h2>
-                      <p className="text-[13px] text-carbon/80">
-                        Inspeksi seluruh gambar statis di bawah. Jika 1 scene anatominya meleset, klik <strong>Regenerasi Scene</strong> tanpa mengulang scene lain. Pilih <strong>I2V (Hero)</strong> hanya untuk momen gerak mekanis kunci agar hemat 50-70%.
-                      </p>
+                      <ul className="space-y-3">
+                        {knowledgePack.components.map((comp, i) => (
+                          <li
+                            key={i}
+                            className="aw-subtle-panel p-3.5 flex items-start gap-3"
+                          >
+                            <span
+                              style={{ backgroundColor: comp.cutawayColor }}
+                              className="w-4 h-4 rounded-full border border-mist shrink-0 mt-1"
+                              aria-hidden="true"
+                            />
+                            <div>
+                              <p className="text-[14px] font-semibold text-obsidian">
+                                {comp.name}
+                              </p>
+                              <p className="text-[13px] text-steel mt-0.5">
+                                {comp.function}
+                              </p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="aw-card p-7 space-y-4">
+                      <h2 className="text-[16px] font-semibold text-obsidian">
+                        Urutan mekanisme kausal
+                      </h2>
+                      <ol className="space-y-3">
+                        {knowledgePack.mechanismSteps.map((st) => (
+                          <li key={st.step} className="aw-subtle-panel p-3.5">
+                            <p className="text-[14px] font-semibold text-obsidian">
+                              {st.step}. {st.title}
+                            </p>
+                            <p className="text-[13px] text-steel mt-0.5">
+                              {st.explanation}
+                            </p>
+                          </li>
+                        ))}
+                      </ol>
                     </div>
                   </div>
 
-                  {/* Scene Keyframe Inspection Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {scenes.map((sc) => {
-                      const isSelected = selectedScene?.id === sc.id;
-                      const isRegening = regenSceneId === sc.id;
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="aw-card p-7 space-y-3">
+                      <h2 className="text-[16px] font-semibold text-obsidian">
+                        Kamus fonetik TTS Indonesia
+                      </h2>
+                      <ul className="divide-y divide-cloud">
+                        {knowledgePack.glossary.map((g, i) => (
+                          <li
+                            key={i}
+                            className="py-2.5 flex items-start justify-between gap-2 text-[13px]"
+                          >
+                            <div>
+                              <p className="font-semibold text-obsidian">
+                                {g.term}
+                              </p>
+                              <p className="text-[12px] text-steel">
+                                {g.meaning}
+                              </p>
+                            </div>
+                            <span className="aw-badge-filled shrink-0">
+                              {g.phoneticId}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="aw-card p-7 space-y-3">
+                      <h2 className="text-[16px] font-semibold text-obsidian">
+                        Analogi skala & fakta terverifikasi
+                      </h2>
+                      <ul className="space-y-2 text-[13px] text-graphite list-disc pl-5">
+                        {knowledgePack.scaleAnalogies.map((a, i) => (
+                          <li key={`an-${i}`} className="font-medium text-obsidian">
+                            {a}
+                          </li>
+                        ))}
+                        {knowledgePack.verifiedFacts.map((f, i) => (
+                          <li key={`vf-${i}`} className="text-steel">
+                            {f}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: SCRIPT & DUAL-TTS */}
+          {workspaceTab === "script" && (
+            <div className="space-y-5">
+              {bundle.topic && bundle.topic.hookOptions.length > 0 && (
+                <div className="aw-card p-6 space-y-3">
+                  <p className="text-[14px] font-semibold text-obsidian">
+                    Pilih hook 3 detik (Agent Scout)
+                  </p>
+                  <div className="space-y-2">
+                    {bundle.topic.hookOptions.map((hook, idx) => {
+                      const isSelected = project.selectedHook === hook;
                       return (
-                        <article
-                          key={sc.id}
-                          className={`slush-card p-4 flex flex-col justify-between gap-3 ${
-                            isSelected ? "bg-sky-wash/60" : "bg-paper-white"
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => updateProject({ selectedHook: hook })}
+                          className={`w-full text-left rounded-[14px] px-4 py-3 text-[13px] transition-colors border ${
+                            isSelected
+                              ? "bg-obsidian text-snow border-obsidian font-medium"
+                              : "bg-subtle text-graphite border-cloud hover:border-mist"
                           }`}
                         >
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setActiveSceneId(sc.id)}
-                                className="text-left font-bold text-[14px] hover:underline"
-                              >
-                                Scene #{sc.sceneOrder}: {sc.title}
-                              </button>
-                              <span
-                                className={`slush-pill px-2.5 py-0.5 font-pill-label text-[10px] shrink-0 ${
-                                  sc.motionMode === "i2v"
-                                    ? "bg-ember text-carbon"
-                                    : "bg-lavender text-carbon"
-                                }`}
-                              >
-                                {sc.motionMode === "i2v" ? "I2V HERO" : "2.5D HEMAT"}
-                              </span>
-                            </div>
-
-                            <div className="flex gap-3 items-start">
-                              <button
-                                type="button"
-                                onClick={() => setActiveSceneId(sc.id)}
-                                aria-label={`Pratinjau Scene ${sc.sceneOrder} di player 9:16`}
-                                className="w-[96px] aspect-[9/16] rounded-[16px] border border-carbon overflow-hidden bg-soft-mist shrink-0"
-                              >
-                                {sc.keyframeUrl ? (
-                                  <img
-                                    src={sc.keyframeUrl}
-                                    alt={`Keyframe Scene ${sc.sceneOrder}`}
-                                    width={108}
-                                    height={192}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <span className="text-[10px] font-bold p-2 block">
-                                    Belum ada gambar
-                                  </span>
-                                )}
-                              </button>
-
-                              <div className="flex-1 min-w-0 space-y-2">
-                                <p className="text-[12px] text-carbon leading-snug line-clamp-3">
-                                  {sc.displayText}
-                                </p>
-                                <div className="flex flex-wrap gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateScene(sc.id, {
-                                        motionMode:
-                                          sc.motionMode === "i2v"
-                                            ? "still_25d"
-                                            : "i2v",
-                                      })
-                                    }
-                                    disabled={savingSceneId === sc.id}
-                                    className="slush-cta-ghost min-h-[36px] px-2.5 font-pill-label text-[10px]"
-                                  >
-                                    UBAH KE{" "}
-                                    {sc.motionMode === "i2v" ? "2.5D STILL" : "I2V"}
-                                  </button>
-
-                                  {sc.keyframeVersions.length > 1 && (
-                                    <select
-                                      aria-label={`Pilih versi keyframe Scene ${sc.sceneOrder}`}
-                                      value={sc.activeKeyframeVersionId || ""}
-                                      onChange={(e) =>
-                                        updateScene(sc.id, {
-                                          activeKeyframeVersionId: e.target.value,
-                                        })
-                                      }
-                                      className="slush-pill min-h-[36px] px-2.5 bg-paper-white text-[10px] font-bold"
-                                    >
-                                      {sc.keyframeVersions.map((v) => (
-                                        <option key={v.id} value={v.id}>
-                                          Versi v{v.versionNum}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-carbon/20">
-                            <button
-                              type="button"
-                              onClick={() => regenerateScene(sc.id, sc.visualPrompt)}
-                              disabled={isRegening}
-                              className="slush-cta-ghost min-h-[40px] px-3 font-pill-label text-[10px] inline-flex items-center gap-1.5"
-                            >
-                              <IconRefresh className="w-3.5 h-3.5" />
-                              <span>
-                                {isRegening
-                                  ? "REGENERASI..."
-                                  : "REGENERASI SCENE INI"}
-                              </span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateScene(sc.id, {
-                                  approvalStatus:
-                                    sc.approvalStatus === "approved"
-                                      ? "pending"
-                                      : "approved",
-                                })
-                              }
-                              className={`slush-pill min-h-[40px] px-3 font-pill-label text-[10px] ${
-                                sc.approvalStatus === "approved"
-                                  ? "bg-mint-pop text-carbon"
-                                  : "bg-paper-white text-carbon hover:bg-soft-mist"
-                              }`}
-                            >
-                              {sc.approvalStatus === "approved"
-                                ? "DISETUJUI"
-                                : "SETUJUI"}
-                            </button>
-                          </div>
-                        </article>
+                          {hook}
+                        </button>
                       );
                     })}
                   </div>
                 </div>
               )}
 
-              {/* TAB 4: CALLOUT PIN & MULTI-PLATFORM METADATA */}
-              {workspaceTab === "callouts" && selectedScene && (
-                <CalloutAndMetadataPanel
-                  scene={selectedScene}
-                  exportMetadata={project.exportMetadata}
-                  onUpdateCallouts={(callouts) =>
-                    updateScene(selectedScene.id, { callouts })
-                  }
-                  onUpdateMetadata={(meta) =>
-                    updateProject({ exportMetadata: meta })
-                  }
+              {scenes.map((sc) => (
+                <SceneScriptCard
+                  key={sc.id}
+                  scene={sc}
+                  isActive={selectedScene?.id === sc.id}
+                  isSaving={savingSceneId === sc.id}
+                  onFocus={() => setActiveSceneId(sc.id)}
+                  onSave={(patch) => updateScene(sc.id, patch)}
                 />
+              ))}
+            </div>
+          )}
+
+          {/* TAB 3: 3D KEYFRAMES (GATE 2) */}
+          {workspaceTab === "keyframes" && (
+            <div className="space-y-5">
+              {/* Master Style Anchor Banner */}
+              <div className="aw-card p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
+                {project.masterAnchorUrl ? (
+                  <img
+                    src={project.masterAnchorUrl}
+                    alt="Master Style Anchor 3D Cutaway"
+                    width={76}
+                    height={136}
+                    className="w-[76px] h-[136px] object-cover rounded-[16px] border border-cloud bg-subtle shrink-0"
+                  />
+                ) : (
+                  <div className="w-[76px] h-[136px] rounded-[16px] border border-cloud bg-subtle flex items-center justify-center text-center p-2 text-[11px] text-steel shrink-0">
+                    Menunggu Gate 1
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <span className="aw-badge-ember inline-block">
+                    Master Style Anchor
+                  </span>
+                  <h2 className="text-[17px] font-semibold text-obsidian">
+                    Referensi konsistensi 3D cutaway & kontrol Hybrid Motion
+                  </h2>
+                  <p className="text-[13px] text-steel">
+                    Inspeksi seluruh gambar statis per scene sebelum produksi video. Gunakan mode <strong className="text-obsidian">I2V Hero</strong> hanya di momen mekanis kunci dan <strong className="text-obsidian">2.5D Still</strong> untuk detail agar hemat 50-70%.
+                  </p>
+                </div>
+              </div>
+
+              {/* Scene Keyframe Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {scenes.map((sc) => {
+                  const isSelected = selectedScene?.id === sc.id;
+                  const isRegening = regenSceneId === sc.id;
+                  return (
+                    <article
+                      key={sc.id}
+                      className={`aw-panel p-5 flex flex-col justify-between gap-4 transition-colors ${
+                        isSelected ? "border-obsidian" : "border-cloud"
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveSceneId(sc.id)}
+                            className="text-left text-[14px] font-semibold text-obsidian hover:underline"
+                          >
+                            Scene #{sc.sceneOrder}: {sc.title}
+                          </button>
+                          <span
+                            className={`shrink-0 ${
+                              sc.motionMode === "i2v"
+                                ? "aw-badge-ember"
+                                : "aw-badge-paper"
+                            }`}
+                          >
+                            {sc.motionMode === "i2v" ? "I2V Hero" : "2.5D Hemat"}
+                          </span>
+                        </div>
+
+                        <div className="flex gap-3.5 items-start">
+                          <button
+                            type="button"
+                            onClick={() => setActiveSceneId(sc.id)}
+                            aria-label={`Pratinjau Scene ${sc.sceneOrder} di player 9:16`}
+                            className="w-[88px] aspect-[9/16] rounded-[16px] border border-cloud overflow-hidden bg-subtle shrink-0"
+                          >
+                            {sc.keyframeUrl ? (
+                              <img
+                                src={sc.keyframeUrl}
+                                alt={`Keyframe Scene ${sc.sceneOrder}`}
+                                width={108}
+                                height={192}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-[11px] text-steel p-2 block">
+                                Belum ada gambar
+                              </span>
+                            )}
+                          </button>
+
+                          <div className="flex-1 min-w-0 space-y-2.5">
+                            <p className="text-[13px] text-steel leading-snug line-clamp-3">
+                              {sc.displayText}
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateScene(sc.id, {
+                                    motionMode:
+                                      sc.motionMode === "i2v"
+                                        ? "still_25d"
+                                        : "i2v",
+                                  })
+                                }
+                                disabled={savingSceneId === sc.id}
+                                className="aw-btn-neutral min-h-[34px] px-3 text-[12px]"
+                              >
+                                Ubah ke{" "}
+                                {sc.motionMode === "i2v" ? "2.5D" : "I2V"}
+                              </button>
+
+                              {sc.keyframeVersions.length > 1 && (
+                                <select
+                                  aria-label={`Pilih versi keyframe Scene ${sc.sceneOrder}`}
+                                  value={sc.activeKeyframeVersionId || ""}
+                                  onChange={(e) =>
+                                    updateScene(sc.id, {
+                                      activeKeyframeVersionId: e.target.value,
+                                    })
+                                  }
+                                  className="aw-input min-h-[34px] px-2.5 text-[12px]"
+                                >
+                                  {sc.keyframeVersions.map((v) => (
+                                    <option key={v.id} value={v.id}>
+                                      Versi v{v.versionNum}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-3 border-t border-cloud">
+                        <button
+                          type="button"
+                          onClick={() => regenerateScene(sc.id, sc.visualPrompt)}
+                          disabled={isRegening}
+                          className="aw-btn-neutral min-h-[38px] px-3 text-[12px] inline-flex items-center gap-1.5"
+                        >
+                          <IconRefresh className="w-3.5 h-3.5" />
+                          <span>
+                            {isRegening ? "Regenerasi..." : "Regenerasi scene"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateScene(sc.id, {
+                              approvalStatus:
+                                sc.approvalStatus === "approved"
+                                  ? "pending"
+                                  : "approved",
+                            })
+                          }
+                          className={`min-h-[38px] px-3.5 rounded-[12px] text-[12px] font-medium transition-colors ${
+                            sc.approvalStatus === "approved"
+                              ? "bg-obsidian text-snow"
+                              : "bg-subtle text-graphite border border-cloud hover:bg-paper"
+                          }`}
+                        >
+                          {sc.approvalStatus === "approved"
+                            ? "Disetujui"
+                            : "Setujui"}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: CALLOUTS & METADATA */}
+          {workspaceTab === "callouts" && selectedScene && (
+            <CalloutAndMetadataPanel
+              key={selectedScene.id}
+              scene={selectedScene}
+              exportMetadata={project.exportMetadata}
+              onUpdateCallouts={(callouts) =>
+                updateScene(selectedScene.id, { callouts })
+              }
+              onUpdateMetadata={(meta) =>
+                updateProject({ exportMetadata: meta })
+              }
+            />
+          )}
+        </div>
+
+        {/* Right Sticky 9:16 Preview Player */}
+        <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-[96px]">
+          <VerticalPreviewPlayer
+            scenes={scenes}
+            activeSceneId={selectedScene?.id || null}
+            onSelectScene={setActiveSceneId}
+            masterVoUrl={project.masterVoUrl}
+            requiresEduDisclaimer={Boolean(compliance?.requiresEduDisclaimer)}
+            onUpdateSceneCallouts={(sceneId, callouts) =>
+              updateScene(sceneId, { callouts })
+            }
+          />
+        </div>
+      </section>
+
+      {/* Bottom Operations Deck: Live Log + Compliance Guard + Dark Export Pack Card */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Card 1: Live Agent Log */}
+        <div className="lg:col-span-4 aw-card p-7 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h2 className="text-[16px] font-semibold text-obsidian">
+                Log aktivitas agent
+              </h2>
+              <span className="aw-badge-paper tabular-nums-strict">
+                {jobs.length} job
+              </span>
+            </div>
+
+            <ul className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+              {projectLiveEvents.slice(0, 5).map((evt) => (
+                <li
+                  key={evt.id}
+                  className="aw-subtle-panel p-3 text-[12px]"
+                >
+                  <div className="flex items-center justify-between gap-2 text-steel">
+                    <span className="font-medium text-obsidian">
+                      {evt.agentRole}
+                    </span>
+                    <span className="tabular-nums-strict">
+                      {new Date(evt.timestamp).toLocaleTimeString("id-ID")}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-graphite">{evt.message}</p>
+                </li>
+              ))}
+              {jobs.map((job) => (
+                <li
+                  key={job.id}
+                  className="border border-cloud rounded-[14px] p-3 text-[12px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-obsidian">
+                      {job.agentRole} · {job.jobType}
+                    </span>
+                    <span
+                      className={
+                        job.status === "succeeded"
+                          ? "aw-badge-paper"
+                          : "aw-badge-ember"
+                      }
+                    >
+                      {job.status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-steel mt-1 tabular-nums-strict">
+                    Progres {job.progressPct}% · Biaya ${job.costUsd.toFixed(2)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        {/* Card 2: Compliance & Policy Guard */}
+        <div className="lg:col-span-4 aw-card p-7 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[16px] font-semibold text-obsidian inline-flex items-center gap-2">
+                <IconShield className="w-4 h-4 text-steel" />
+                <span>Policy & Compliance</span>
+              </h2>
+              <span
+                className={
+                  compliance?.overallRisk === "safe"
+                    ? "aw-badge-paper"
+                    : "aw-badge-ember"
+                }
+              >
+                {compliance?.overallRisk === "safe" ? "Aman" : "Edukasi ketat"}
+              </span>
+            </div>
+
+            {compliance ? (
+              <>
+                <div className="space-y-2.5">
+                  {compliance.platformScores.map((ps) => (
+                    <div
+                      key={ps.platform}
+                      className="aw-subtle-panel p-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[13px] text-obsidian">
+                          {ps.label}
+                        </span>
+                        <span
+                          className={
+                            ps.risk === "safe"
+                              ? "aw-badge-outline bg-snow"
+                              : "aw-badge-ember"
+                          }
+                        >
+                          {ps.risk === "safe" ? "Aman" : "Hati-hati"}
+                        </span>
+                      </div>
+                      <p className="text-[12px] text-steel mt-1">{ps.notes}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {compliance.flaggedPhrases.length > 0 && (
+                  <div className="border border-cloud rounded-[16px] p-3.5 space-y-1.5">
+                    <p className="text-[12px] font-semibold text-obsidian">
+                      Saran revisi frasa pemicu
+                    </p>
+                    {compliance.flaggedPhrases.map((fp, i) => (
+                      <p key={i} className="text-[12px] text-steel">
+                        <strong className="text-obsidian">{fp.original}</strong>{" "}
+                        -&gt; {fp.suggestion}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-[13px] text-steel">
+                Audit otomatis berjalan saat masuk Gate 1 dan diperbarui di Gate 3.
+              </p>
+            )}
+          </div>
+
+          <label className="flex items-center justify-between gap-3 aw-subtle-panel p-3.5">
+            <span className="text-[13px] font-medium text-obsidian">
+              Badge Simulasi Edukasi Mekanikal
+            </span>
+            <input
+              type="checkbox"
+              checked={Boolean(compliance?.requiresEduDisclaimer)}
+              onChange={(e) =>
+                updateProject({ requiresEduDisclaimer: e.target.checked })
+              }
+              className="w-5 h-5 accent-obsidian"
+            />
+          </label>
+        </div>
+
+        {/* Card 3: Awesomic Dark Feature Export Pack Card (#18181b) */}
+        <div className="lg:col-span-4 aw-dark-card p-7 flex flex-col justify-between gap-5">
+          <div className="flex gap-4 items-start">
+            <div className="w-[82px] aspect-[9/16] bg-snow rounded-[14px] p-1 shrink-0 overflow-hidden">
+              {project.coverUrl || project.masterAnchorUrl ? (
+                <img
+                  src={project.coverUrl || project.masterAnchorUrl || ""}
+                  alt="Preview cover 9:16"
+                  width={82}
+                  height={146}
+                  className="w-full h-full object-cover rounded-[10px]"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-[10px] text-steel text-center">
+                  Cover 9:16
+                </div>
               )}
             </div>
 
-            {/* RIGHT 38% (5 cols): Sticky 9:16 Live Preview Player */}
-            <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-[132px]">
-              <VerticalPreviewPlayer
-                scenes={scenes}
-                activeSceneId={selectedScene?.id || null}
-                onSelectScene={setActiveSceneId}
-                masterVoUrl={project.masterVoUrl}
-                requiresEduDisclaimer={Boolean(compliance?.requiresEduDisclaimer)}
-                onUpdateSceneCallouts={(sceneId, callouts) =>
-                  updateScene(sceneId, { callouts })
+            <div className="space-y-2 min-w-0">
+              <span className="aw-badge-ember inline-block">Export Pack</span>
+              <h2 className="text-[22px] font-semibold leading-[1.2] text-snow">
+                Siap upload 3 platform
+              </h2>
+              <p className="text-[13px] text-mist leading-snug">
+                Salin caption, hashtag, dan judul yang telah dioptimalkan untuk TikTok, Reels, dan YouTube Shorts.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  copyText(
+                    "tiktok",
+                    `${project.exportMetadata.tiktokCaption || ""}\n\n${(
+                      project.exportMetadata.tiktokHashtags || []
+                    ).join(" ")}`
+                  )
                 }
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* BAND 3: CONCRETE GRAY (#cccccc) — Live Logs + Compliance Guard + Voltage Violet Export Pack */}
-      <section className="w-full bg-concrete-gray">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Card 1: Live Agent Activity Log (4 cols) */}
-            <div className="lg:col-span-4 slush-card p-5 flex flex-col justify-between bg-paper-white">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <h2 className="font-pill-label text-[12px]">
-                    LOG AKTIVITAS AGENT (LIVE SSE)
-                  </h2>
-                  <span className="slush-pill bg-sky-wash px-2.5 py-0.5 font-pill-label text-[10px] tabular-nums-strict">
-                    {jobs.length} JOB
-                  </span>
-                </div>
-
-                <ul className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                  {projectLiveEvents.slice(0, 6).map((evt) => (
-                    <li
-                      key={evt.id}
-                      className="border border-carbon rounded-[16px] p-2.5 bg-sky-wash/50 text-[12px]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-pill-label text-[10px]">
-                          {evt.agentRole.toUpperCase()}
-                        </span>
-                        <span className="text-[10px] font-bold tabular-nums-strict">
-                          {new Date(evt.timestamp).toLocaleTimeString("id-ID")}
-                        </span>
-                      </div>
-                      <p className="mt-1 font-medium">{evt.message}</p>
-                    </li>
-                  ))}
-                  {jobs.map((job) => (
-                    <li
-                      key={job.id}
-                      className="border border-carbon rounded-[16px] p-2.5 bg-paper-white text-[12px]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-pill-label text-[10px]">
-                          {job.agentRole} · {job.jobType}
-                        </span>
-                        <span
-                          className={`slush-pill px-2 py-0.5 font-pill-label text-[9px] ${
-                            job.status === "succeeded"
-                              ? "bg-mint-pop text-carbon"
-                              : job.status === "failed"
-                              ? "bg-ember text-carbon"
-                              : "bg-sunburst text-carbon"
-                          }`}
-                        >
-                          {job.status}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-carbon/75 mt-1 tabular-nums-strict">
-                        Progres {job.progressPct}% · Biaya ${job.costUsd.toFixed(2)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                className="focus-on-dark min-h-[40px] px-2 rounded-[12px] bg-slate text-snow border border-iron text-[12px] font-medium inline-flex items-center justify-center gap-1 hover:bg-iron"
+              >
+                <IconCopy className="w-3.5 h-3.5" />
+                <span>{copiedKey === "tiktok" ? "Tersalin" : "TikTok"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  copyText(
+                    "reels",
+                    `${project.exportMetadata.reelsCaption || ""}\n\n${(
+                      project.exportMetadata.reelsHashtags || []
+                    ).join(" ")}`
+                  )
+                }
+                className="focus-on-dark min-h-[40px] px-2 rounded-[12px] bg-slate text-snow border border-iron text-[12px] font-medium inline-flex items-center justify-center gap-1 hover:bg-iron"
+              >
+                <IconCopy className="w-3.5 h-3.5" />
+                <span>{copiedKey === "reels" ? "Tersalin" : "Reels"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  copyText(
+                    "shorts",
+                    `${project.exportMetadata.shortsTitle || ""}\n\n${
+                      project.exportMetadata.shortsDescription || ""
+                    }`
+                  )
+                }
+                className="focus-on-dark min-h-[40px] px-2 rounded-[12px] bg-slate text-snow border border-iron text-[12px] font-medium inline-flex items-center justify-center gap-1 hover:bg-iron"
+              >
+                <IconCopy className="w-3.5 h-3.5" />
+                <span>{copiedKey === "shorts" ? "Tersalin" : "Shorts"}</span>
+              </button>
             </div>
 
-            {/* Card 2: Compliance & Policy Guard (4 cols) */}
-            <div className="lg:col-span-4 slush-card p-5 bg-paper-white flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-pill-label text-[12px] inline-flex items-center gap-1.5">
-                    <IconShield className="w-4 h-4" />
-                    <span>POLICY & COMPLIANCE GUARD</span>
-                  </h2>
-                  <span
-                    className={`slush-pill px-2.5 py-0.5 font-pill-label text-[10px] ${
-                      compliance?.overallRisk === "safe"
-                        ? "bg-mint-pop text-carbon"
-                        : "bg-sunburst text-carbon"
-                    }`}
-                  >
-                    {compliance?.overallRisk === "safe"
-                      ? "AMAN 3 PLATFORM"
-                      : "PERLU FRAMING EDUKASI"}
-                  </span>
-                </div>
-
-                {compliance ? (
-                  <>
-                    <div className="space-y-2">
-                      {compliance.platformScores.map((ps) => (
-                        <div
-                          key={ps.platform}
-                          className="border border-carbon rounded-[16px] p-2.5"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-[13px]">{ps.label}</span>
-                            <span
-                              className={`slush-pill px-2 py-0.5 font-pill-label text-[9px] ${
-                                ps.risk === "safe"
-                                  ? "bg-mint-pop text-carbon"
-                                  : "bg-sunburst text-carbon"
-                              }`}
-                            >
-                              {ps.risk === "safe" ? "AMAN" : "HATI-HATI"}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-carbon/80 mt-1">{ps.notes}</p>
-                        </div>
-                      ))}
-                    </div>
-
-                    {compliance.flaggedPhrases.length > 0 && (
-                      <div className="bg-lavender border border-carbon rounded-[16px] p-3 space-y-1.5">
-                        <p className="font-pill-label text-[10px]">
-                          SARAN REVISI KATA PEMICU:
-                        </p>
-                        {compliance.flaggedPhrases.map((fp, i) => (
-                          <p key={i} className="text-[11px]">
-                            <strong>{fp.original}</strong> -&gt;{" "}
-                            <span className="underline">{fp.suggestion}</span>
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-[13px] text-carbon/75">
-                    Audit compliance otomatis dijalankan saat masuk Gate 1 dan diperbarui di Gate 3.
-                  </p>
-                )}
-              </div>
-
-              <label className="flex items-center justify-between gap-3 border border-carbon rounded-[16px] p-3 bg-soft-mist">
-                <span className="text-[12px] font-bold">
-                  Tampilkan Badge &quot;Simulasi Edukasi Mekanikal&quot;
-                </span>
-                <input
-                  type="checkbox"
-                  checked={Boolean(compliance?.requiresEduDisclaimer)}
-                  onChange={(e) =>
-                    updateProject({ requiresEduDisclaimer: e.target.checked })
+            <div className="flex flex-wrap gap-2 pt-1">
+              {project.finalRenderUrl ? (
+                <a
+                  href={`${project.finalRenderUrl}?download=1`}
+                  className="focus-on-dark flex-1 min-h-[44px] px-4 rounded-[14px] bg-snow text-obsidian font-medium text-[13px] inline-flex items-center justify-center gap-1.5 hover:bg-paper"
+                >
+                  <IconDownload className="w-4 h-4" />
+                  <span>Unduh Export Pack</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setGateModal(nextGateButton?.gate || "gate_3")
                   }
-                  className="w-5 h-5 accent-carbon"
-                />
-              </label>
-            </div>
+                  className="focus-on-dark flex-1 min-h-[44px] px-4 rounded-[14px] bg-snow text-obsidian font-medium text-[13px] hover:bg-paper"
+                >
+                  Selesaikan ke Export Pack
+                </button>
+              )}
 
-            {/* Card 3: Signature Slush Voltage Violet (#5c4ade) Split Export Pack Card (4 cols) */}
-            <div className="lg:col-span-4 border border-carbon rounded-[20px] bg-voltage-violet text-paper-white overflow-hidden flex flex-col justify-between">
-              <div className="p-5 flex gap-4 items-start">
-                {/* White-framed Cover Panel (inspired by QR Download Card in DESIGN_(2).md) */}
-                <div className="w-[92px] aspect-[9/16] bg-paper-white border border-carbon rounded-[16px] p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
-                  {project.coverUrl || project.masterAnchorUrl ? (
-                    <img
-                      src={project.coverUrl || project.masterAnchorUrl || ""}
-                      alt="Preview cover 9:16"
-                      width={92}
-                      height={164}
-                      className="w-full h-full object-cover rounded-[10px]"
-                    />
-                  ) : (
-                    <span className="text-carbon font-pill-label text-[9px] text-center">
-                      COVER 9:16
-                    </span>
-                  )}
-                </div>
-
-                <div className="space-y-2 min-w-0">
-                  <p className="font-pill-label text-[11px] text-paper-white/90">
-                    FASE 1 · EXPORT PACK
-                  </p>
-                  <h2 className="font-sculptural text-[34px] text-paper-white">
-                    SIAP UPLOAD 3 PLATFORM
-                  </h2>
-                  <p className="text-[12px] text-paper-white/90 leading-snug">
-                    1 klik salin caption, hashtag, dan judul yang sudah disesuaikan untuk TikTok, Reels, dan YouTube Shorts.
-                  </p>
-                </div>
-              </div>
-
-              <div className="px-5 pb-5 space-y-2">
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyText(
-                        "tiktok",
-                        `${project.exportMetadata.tiktokCaption || ""}\n\n${(
-                          project.exportMetadata.tiktokHashtags || []
-                        ).join(" ")}`
-                      )
-                    }
-                    className="focus-on-dark slush-pill min-h-[42px] px-2 bg-paper-white text-carbon font-pill-label text-[10px] inline-flex items-center justify-center gap-1 hover:bg-soft-mist"
-                  >
-                    <IconCopy className="w-3 h-3" />
-                    <span>{copiedKey === "tiktok" ? "TERSALIN" : "TIKTOK"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyText(
-                        "reels",
-                        `${project.exportMetadata.reelsCaption || ""}\n\n${(
-                          project.exportMetadata.reelsHashtags || []
-                        ).join(" ")}`
-                      )
-                    }
-                    className="focus-on-dark slush-pill min-h-[42px] px-2 bg-paper-white text-carbon font-pill-label text-[10px] inline-flex items-center justify-center gap-1 hover:bg-soft-mist"
-                  >
-                    <IconCopy className="w-3 h-3" />
-                    <span>{copiedKey === "reels" ? "TERSALIN" : "REELS"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyText(
-                        "shorts",
-                        `${project.exportMetadata.shortsTitle || ""}\n\n${
-                          project.exportMetadata.shortsDescription || ""
-                        }`
-                      )
-                    }
-                    className="focus-on-dark slush-pill min-h-[42px] px-2 bg-paper-white text-carbon font-pill-label text-[10px] inline-flex items-center justify-center gap-1 hover:bg-soft-mist"
-                  >
-                    <IconCopy className="w-3 h-3" />
-                    <span>{copiedKey === "shorts" ? "TERSALIN" : "SHORTS"}</span>
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {project.finalRenderUrl ? (
-                    <a
-                      href={`${project.finalRenderUrl}?download=1`}
-                      className="focus-on-dark slush-pill flex-1 min-h-[44px] px-4 bg-carbon text-paper-white font-pill-label text-[11px] inline-flex items-center justify-center gap-1.5 hover:bg-[#222222]"
-                    >
-                      <IconDownload className="w-3.5 h-3.5" />
-                      <span>UNDUH EXPORT PACK</span>
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setGateModal(nextGateButton?.gate || "gate_3")
-                      }
-                      className="focus-on-dark slush-pill flex-1 min-h-[44px] px-4 bg-carbon text-paper-white font-pill-label text-[11px] hover:bg-[#222222]"
-                    >
-                      SELESAIKAN PIPELINE KE EXPORT
-                    </button>
-                  )}
-
-                  {project.coverUrl && (
-                    <a
-                      href={`${project.coverUrl}?download=1`}
-                      className="focus-on-dark slush-pill min-h-[44px] px-3.5 bg-paper-white text-carbon font-pill-label text-[11px] inline-flex items-center justify-center hover:bg-soft-mist"
-                    >
-                      COVER
-                    </a>
-                  )}
-                </div>
-              </div>
+              {project.coverUrl && (
+                <a
+                  href={`${project.coverUrl}?download=1`}
+                  className="focus-on-dark min-h-[44px] px-4 rounded-[14px] bg-slate text-snow border border-iron font-medium text-[13px] inline-flex items-center justify-center hover:bg-iron"
+                >
+                  Cover
+                </a>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Pre-Flight Cost Approval Modal */}
       <PreFlightCostModal
         open={gateModal !== null}
         title={
           gateModal === "gate_1"
-            ? "APPROVE GATE 1 -> 3D KEYFRAMES"
+            ? "Approve Gate 1: Generate 3D Keyframes"
             : gateModal === "gate_2"
-            ? "APPROVE GATE 2 -> PRODUKSI HYBRID"
-            : "APPROVE GATE 3 -> EXPORT PACK"
+            ? "Approve Gate 2: Produksi Video & Audio ID"
+            : "Approve Gate 3: Finalisasi Export Pack"
         }
         description={
           gateModal === "gate_1"
-            ? "Agent 4A akan membuat Master Style Anchor dan Keyframe 3D Cutaway untuk semua scene. Kamu bisa inspeksi dan regenerasi 1 scene di Gate 2."
+            ? "Agent 4A akan membuat Master Style Anchor dan Keyframe 3D Cutaway untuk semua scene. Kamu bisa inspeksi dan regenerasi satuan di Gate 2."
             : gateModal === "gate_2"
             ? `Agent 4B & 5 akan memproses ${i2vCount} klip Hero I2V, ${stillCount} scene 2.5D hemat, Voiceover Bahasa Indonesia, dan Compliance Guard.`
             : "Agent 6 akan merakit Export Pack final 1080x1920 beserta Cover 9:16 dan Metadata untuk TikTok, Reels, dan Shorts."
@@ -1169,7 +1153,7 @@ export function StudioView({
             ? preFlightCosts.gate3
             : null
         }
-        confirmLabel="KONFIRMASI & JALANKAN AGENT"
+        confirmLabel="Konfirmasi & jalankan agent"
         loading={advancingGate}
         onClose={() => setGateModal(null)}
         onConfirm={handleConfirmGate}
@@ -1214,35 +1198,33 @@ function SceneScriptCard({
 
   return (
     <div
-      className={`slush-card p-5 space-y-4 ${
-        isActive ? "bg-sky-wash/45" : "bg-paper-white"
+      className={`aw-panel p-6 space-y-4 transition-colors ${
+        isActive ? "border-obsidian" : "border-cloud"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={onFocus}
-          className="text-left font-bold text-[15px] hover:underline"
+          className="text-left text-[15px] font-semibold text-obsidian hover:underline"
         >
           Scene #{scene.sceneOrder}: {scene.title}
         </button>
         <div className="flex items-center gap-1.5">
-          <span className="slush-pill bg-sunburst px-2.5 py-0.5 font-pill-label text-[10px]">
-            {scene.beatType}
-          </span>
-          <span className="slush-pill bg-paper-white px-2.5 py-0.5 font-pill-label text-[10px] tabular-nums-strict">
-            {durationSec} DTK
+          <span className="aw-badge-paper">{scene.beatType}</span>
+          <span className="aw-badge-outline tabular-nums-strict">
+            {durationSec} dtk
           </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         <div>
           <label
             htmlFor={`display-${scene.id}`}
-            className="block font-pill-label text-[10px] mb-1"
+            className="block text-[12px] font-medium text-steel mb-1.5"
           >
-            DISPLAY TEXT (SUBTITLE LAYAR)
+            Display text (subtitle layar)
           </label>
           <textarea
             id={`display-${scene.id}`}
@@ -1250,15 +1232,15 @@ function SceneScriptCard({
             value={displayText}
             onFocus={onFocus}
             onChange={(e) => setDisplayText(e.target.value)}
-            className="w-full p-3 bg-paper-white border border-carbon rounded-[16px] text-[13px]"
+            className="aw-input w-full p-3 text-[13px]"
           />
         </div>
         <div>
           <label
             htmlFor={`tts-${scene.id}`}
-            className="block font-pill-label text-[10px] mb-1"
+            className="block text-[12px] font-medium text-steel mb-1.5"
           >
-            TTS FONETIK (LAFAL VOICEOVER INDONESIA)
+            TTS fonetik (lafal voiceover Indonesia)
           </label>
           <textarea
             id={`tts-${scene.id}`}
@@ -1266,7 +1248,7 @@ function SceneScriptCard({
             value={ttsText}
             onFocus={onFocus}
             onChange={(e) => setTtsText(e.target.value)}
-            className="w-full p-3 bg-paper-white border border-carbon rounded-[16px] text-[13px]"
+            className="aw-input w-full p-3 text-[13px]"
           />
         </div>
       </div>
@@ -1274,9 +1256,9 @@ function SceneScriptCard({
       <div>
         <label
           htmlFor={`vprompt-${scene.id}`}
-          className="block font-pill-label text-[10px] mb-1"
+          className="block text-[12px] font-medium text-steel mb-1.5"
         >
-          PROMPT 3D CUTAWAY (ZERO TEXT DI DALAM GAMBAR)
+          Prompt 3D cutaway (tanpa teks di dalam gambar)
         </label>
         <input
           id={`vprompt-${scene.id}`}
@@ -1284,30 +1266,30 @@ function SceneScriptCard({
           value={visualPrompt}
           onFocus={onFocus}
           onChange={(e) => setVisualPrompt(e.target.value)}
-          className="w-full min-h-[42px] px-3.5 bg-paper-white border border-carbon rounded-[16px] text-[12px]"
+          className="aw-input w-full min-h-[42px] px-3.5 text-[13px]"
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-cloud">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-2 text-[12px] font-bold">
-            <span>Durasi (dtk):</span>
+          <label className="inline-flex items-center gap-2 text-[13px] text-steel">
+            <span>Durasi (dtk)</span>
             <input
               type="number"
               min={3}
               max={15}
               value={durationSec}
               onChange={(e) => setDurationSec(Number(e.target.value) || 6)}
-              className="w-16 min-h-[38px] px-2.5 bg-paper-white border border-carbon rounded-[16px] tabular-nums-strict"
+              className="aw-input w-16 min-h-[38px] px-2.5 text-obsidian font-medium tabular-nums-strict"
             />
           </label>
 
-          <label className="inline-flex items-center gap-2 text-[12px] font-bold">
-            <span>Mode Gerak:</span>
+          <label className="inline-flex items-center gap-2 text-[13px] text-steel">
+            <span>Gerak</span>
             <select
               value={motionMode}
               onChange={(e) => setMotionMode(e.target.value)}
-              className="min-h-[38px] px-3 bg-paper-white border border-carbon rounded-[16px] text-[12px]"
+              className="aw-input min-h-[38px] px-3 text-[13px] text-obsidian"
             >
               <option value="i2v">I2V Hero (AI Video)</option>
               <option value="still_25d">2.5D Still (Hemat $0)</option>
@@ -1319,13 +1301,9 @@ function SceneScriptCard({
           type="button"
           onClick={handleSave}
           disabled={isSaving}
-          className="slush-cta-black min-h-[42px] px-4 font-pill-label text-[11px]"
+          className="aw-btn-primary min-h-[40px] px-4 text-[13px]"
         >
-          {isSaving
-            ? "MENYIMPAN..."
-            : savedNotice
-            ? "TERSIMPAN"
-            : "SIMPAN SCENE"}
+          {isSaving ? "Menyimpan..." : savedNotice ? "Tersimpan" : "Simpan scene"}
         </button>
       </div>
     </div>
@@ -1398,52 +1376,55 @@ function CalloutAndMetadataPanel({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="slush-card p-5 space-y-4">
+    <div className="space-y-5">
+      <div className="aw-card p-7 space-y-4">
         <div>
-          <p className="font-pill-label text-[11px] mb-1">
-            PROGRAMMATIC 3D CALLOUT · SCENE #{scene.sceneOrder}
-          </p>
-          <p className="text-[13px] text-carbon/80">
-            Atur label dan koordinat panah komponen via slider di bawah (keyboard friendly) atau klik tombol &quot;Geser Pin Callout&quot; di preview kanan.
+          <span className="aw-badge-paper inline-block mb-2">
+            Scene #{scene.sceneOrder}
+          </span>
+          <h2 className="text-[18px] font-semibold text-obsidian">
+            Programmatic 3D Callout
+          </h2>
+          <p className="text-[13px] text-steel mt-1">
+            Atur label dan koordinat panah komponen via slider di bawah atau klik tombol &quot;Geser pin&quot; pada preview kanan.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
             <label
               htmlFor="callout-label-input"
-              className="block font-pill-label text-[10px] mb-1"
+              className="block text-[12px] font-medium text-steel mb-1.5"
             >
-              LABEL KOMPONEN
+              Label komponen
             </label>
             <input
               id="callout-label-input"
               type="text"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              className="w-full min-h-[42px] px-3.5 bg-paper-white border border-carbon rounded-[16px] text-[13px] font-bold"
+              className="aw-input w-full min-h-[42px] px-3.5 font-medium"
             />
           </div>
           <div>
             <label
               htmlFor="callout-sublabel-input"
-              className="block font-pill-label text-[10px] mb-1"
+              className="block text-[12px] font-medium text-steel mb-1.5"
             >
-              SUBLABEL / ANGKA SKALA
+              Sublabel / angka skala
             </label>
             <input
               id="callout-sublabel-input"
               type="text"
               value={sublabel}
               onChange={(e) => setSublabel(e.target.value)}
-              className="w-full min-h-[42px] px-3.5 bg-paper-white border border-carbon rounded-[16px] text-[13px]"
+              className="aw-input w-full min-h-[42px] px-3.5"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <label className="block text-[12px] font-bold tabular-nums-strict">
+          <label className="block text-[13px] font-medium text-graphite tabular-nums-strict">
             Posisi Horizontal (X: {x}%)
             <input
               type="range"
@@ -1451,10 +1432,10 @@ function CalloutAndMetadataPanel({
               max={85}
               value={x}
               onChange={(e) => setX(Number(e.target.value))}
-              className="w-full mt-1 accent-carbon"
+              className="w-full mt-1.5 accent-obsidian"
             />
           </label>
-          <label className="block text-[12px] font-bold tabular-nums-strict">
+          <label className="block text-[13px] font-medium text-graphite tabular-nums-strict">
             Posisi Vertikal (Y: {y}%)
             <input
               type="range"
@@ -1462,7 +1443,7 @@ function CalloutAndMetadataPanel({
               max={74}
               value={y}
               onChange={(e) => setY(Number(e.target.value))}
-              className="w-full mt-1 accent-carbon"
+              className="w-full mt-1.5 accent-obsidian"
             />
           </label>
         </div>
@@ -1471,53 +1452,53 @@ function CalloutAndMetadataPanel({
           type="button"
           onClick={savePin}
           disabled={saving}
-          className="slush-cta-black min-h-[42px] px-5 font-pill-label text-[11px]"
+          className="aw-btn-primary min-h-[42px] px-5"
         >
-          {saving ? "MENYIMPAN..." : "SIMPAN CALLOUT SCENE"}
+          {saving ? "Menyimpan..." : "Simpan callout scene"}
         </button>
       </div>
 
-      <div className="slush-card p-5 space-y-4">
-        <p className="font-pill-label text-[11px]">
-          METADATA CAPTION & JUDUL MULTI-PLATFORM
-        </p>
+      <div className="aw-card p-7 space-y-4">
+        <h2 className="text-[18px] font-semibold text-obsidian">
+          Metadata caption & judul 3 platform
+        </h2>
         <div>
           <label
             htmlFor="meta-tiktok-caption"
-            className="block font-pill-label text-[10px] mb-1"
+            className="block text-[12px] font-medium text-steel mb-1.5"
           >
-            CAPTION TIKTOK
+            Caption TikTok
           </label>
           <textarea
             id="meta-tiktok-caption"
             rows={2}
             value={tiktokCaption}
             onChange={(e) => setTiktokCaption(e.target.value)}
-            className="w-full p-3 bg-paper-white border border-carbon rounded-[16px] text-[13px]"
+            className="aw-input w-full p-3"
           />
         </div>
         <div>
           <label
             htmlFor="meta-shorts-title"
-            className="block font-pill-label text-[10px] mb-1"
+            className="block text-[12px] font-medium text-steel mb-1.5"
           >
-            JUDUL YOUTUBE SHORTS
+            Judul YouTube Shorts
           </label>
           <input
             id="meta-shorts-title"
             type="text"
             value={shortsTitle}
             onChange={(e) => setShortsTitle(e.target.value)}
-            className="w-full min-h-[42px] px-3.5 bg-paper-white border border-carbon rounded-[16px] text-[13px]"
+            className="aw-input w-full min-h-[42px] px-3.5"
           />
         </div>
         <button
           type="button"
           onClick={saveMeta}
           disabled={saving}
-          className="slush-cta-ghost min-h-[42px] px-5 font-pill-label text-[11px]"
+          className="aw-btn-neutral min-h-[42px] px-5"
         >
-          PERBARUI METADATA EXPORT
+          Perbarui metadata export
         </button>
       </div>
     </div>
