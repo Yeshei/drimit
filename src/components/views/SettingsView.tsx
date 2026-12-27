@@ -1,26 +1,22 @@
 "use client";
 
 import React, { useState } from "react";
+import type { ProviderEntry } from "@/lib/firestore-studio";
 
-export interface ProviderConfigItem {
-  id: string;
-  capability: "llm" | "image" | "video" | "tts" | "sfx";
-  providerName: string;
-  modelName: string;
-  apiKeyValue: string;
+export interface ProviderConfigItem extends ProviderEntry {
   hasApiKey: boolean;
-  unitCostUsd: number;
-  unitLabel: string;
   isMockMode: boolean;
   hardBudgetCapUsd: number;
 }
 
 interface SettingsViewProps {
   configs: ProviderConfigItem[];
-  onRefresh: () => Promise<void>;
+  onToggleMockMode: (nextMock: boolean) => Promise<void>;
+  onSaveBudgetCap: (capUsd: number) => Promise<void>;
+  onSaveProvider: (entry: ProviderEntry) => Promise<void>;
 }
 
-const CAPABILITY_TITLES: Record<ProviderConfigItem["capability"], string> = {
+const CAPABILITY_TITLES: Record<ProviderEntry["capability"], string> = {
   llm: "LLM (Scout, Researcher, Scriptwriter & Compliance)",
   image: "Image Gen (Master Style Anchor & 3D Keyframes)",
   video: "Image-to-Video (Klip Hero Mekanis)",
@@ -28,7 +24,12 @@ const CAPABILITY_TITLES: Record<ProviderConfigItem["capability"], string> = {
   sfx: "Sound Effects Mekanikal per Scene",
 };
 
-export function SettingsView({ configs, onRefresh }: SettingsViewProps) {
+export function SettingsView({
+  configs,
+  onToggleMockMode,
+  onSaveBudgetCap,
+  onSaveProvider,
+}: SettingsViewProps) {
   const isMockMode = configs.every((c) => c.isMockMode);
   const currentCap = configs[0]?.hardBudgetCapUsd ?? 5.0;
 
@@ -40,16 +41,11 @@ export function SettingsView({ configs, onRefresh }: SettingsViewProps) {
     setSavingGlobal(true);
     setNotice(null);
     try {
-      await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ globalMockMode: nextMock }),
-      });
-      await onRefresh();
+      await onToggleMockMode(nextMock);
       setNotice(
         nextMock
           ? "Dry-Run / Mock Mode diaktifkan. Seluruh pipeline berjalan gratis ($0)."
-          : "Live API Mode diaktifkan. Pastikan BYOK API key sudah terisi."
+          : "Live API Mode diaktifkan."
       );
     } finally {
       setSavingGlobal(false);
@@ -60,14 +56,10 @@ export function SettingsView({ configs, onRefresh }: SettingsViewProps) {
     setSavingGlobal(true);
     setNotice(null);
     try {
-      await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hardBudgetCapUsd: Number(budgetCap) || 5.0 }),
-      });
-      await onRefresh();
+      const clamped = Math.max(0.5, Math.min(100, Number(budgetCap) || 5.0));
+      await onSaveBudgetCap(clamped);
       setNotice(
-        `Hard Budget Cap diperbarui ke $${Number(budgetCap).toFixed(2)} per proyek.`
+        `Hard Budget Cap diperbarui ke $${clamped.toFixed(2)} per proyek di Firestore.`
       );
     } finally {
       setSavingGlobal(false);
@@ -78,13 +70,13 @@ export function SettingsView({ configs, onRefresh }: SettingsViewProps) {
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-12">
       <section className="space-y-3 max-w-2xl">
         <span className="aw-badge-outline bg-snow inline-block">
-          BYOK Provider Adapter
+          BYOK Provider Adapter · Firestore Sync
         </span>
         <h1 className="text-[clamp(36px,5vw,52px)] font-semibold leading-[1.15] tracking-[-0.02em] text-obsidian">
           Settings & kontrol biaya
         </h1>
         <p className="text-[16px] text-steel">
-          Ganti vendor AI (Gemini, Claude, Flux Kontext, Kling, ElevenLabs) tanpa menyentuh kode pipeline, dan aktifkan Dry-Run Mode kapan saja untuk simulasi biaya $0.
+          Atur vendor AI (Gemini, Claude, Flux Kontext, Kling, ElevenLabs), estimasi harga per unit, serta Hard Budget Cap. Semua pengaturan tersimpan aman per akun Google di Firestore.
         </p>
       </section>
 
@@ -111,7 +103,7 @@ export function SettingsView({ configs, onRefresh }: SettingsViewProps) {
             </span>
           </div>
           <p className="text-[14px] text-steel">
-            Saat Dry-Run aktif, seluruh 6 agent menghasilkan Knowledge Pack, storyboard Bahasa Indonesia, SVG cutaway 9:16, audio WAV, dan Export Pack tanpa memotong kredit API.
+            Saat Dry-Run aktif, seluruh 6 agent menghasilkan Knowledge Pack, storyboard Bahasa Indonesia, 3D cutaway 9:16, audio WAV, dan Export Pack tanpa memotong kredit API.
           </p>
           <div className="flex flex-wrap gap-2.5 pt-1">
             <button
@@ -176,16 +168,18 @@ export function SettingsView({ configs, onRefresh }: SettingsViewProps) {
 
       <section className="space-y-5">
         <h2 className="text-[28px] font-semibold text-obsidian">
-          Konfigurasi BYOK per kapabilitas
+          Konfigurasi model & tarif per kapabilitas
         </h2>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {configs.map((cfg) => (
             <ProviderRowCard
               key={cfg.id}
               config={cfg}
-              onSaved={async () => {
-                await onRefresh();
-                setNotice(`Konfigurasi ${cfg.capability.toUpperCase()} disimpan.`);
+              onSave={async (updated) => {
+                await onSaveProvider(updated);
+                setNotice(
+                  `Konfigurasi ${cfg.capability.toUpperCase()} tersimpan ke Firestore.`
+                );
               }}
             />
           ))}
@@ -197,14 +191,13 @@ export function SettingsView({ configs, onRefresh }: SettingsViewProps) {
 
 function ProviderRowCard({
   config,
-  onSaved,
+  onSave,
 }: {
   config: ProviderConfigItem;
-  onSaved: () => Promise<void>;
+  onSave: (entry: ProviderEntry) => Promise<void>;
 }) {
   const [providerName, setProviderName] = useState(config.providerName);
   const [modelName, setModelName] = useState(config.modelName);
-  const [apiKeyValue, setApiKeyValue] = useState(config.apiKeyValue);
   const [unitCostUsd, setUnitCostUsd] = useState(config.unitCostUsd);
   const [saving, setSaving] = useState(false);
 
@@ -212,20 +205,14 @@ function ProviderRowCard({
     e.preventDefault();
     setSaving(true);
     try {
-      await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          capabilityUpdate: {
-            capability: config.capability,
-            providerName,
-            modelName,
-            apiKeyValue,
-            unitCostUsd: Number(unitCostUsd) || 0,
-          },
-        }),
+      await onSave({
+        id: config.id,
+        capability: config.capability,
+        providerName: providerName.trim() || config.providerName,
+        modelName: modelName.trim() || config.modelName,
+        unitCostUsd: Math.max(0, Number(unitCostUsd) || 0),
+        unitLabel: config.unitLabel,
       });
-      await onSaved();
     } finally {
       setSaving(false);
     }
@@ -237,16 +224,12 @@ function ProviderRowCard({
         <p className="text-[15px] font-semibold text-obsidian">
           {CAPABILITY_TITLES[config.capability]}
         </p>
-        <span
-          className={`shrink-0 ${
-            config.hasApiKey ? "aw-badge-ember" : "aw-badge-paper"
-          }`}
-        >
-          {config.hasApiKey ? "Key tersimpan" : "Belum ada key"}
+        <span className="aw-badge-paper shrink-0">
+          {config.capability.toUpperCase()}
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label
             htmlFor={`prov-${config.capability}`}
@@ -274,25 +257,6 @@ function ProviderRowCard({
             type="text"
             value={modelName}
             onChange={(e) => setModelName(e.target.value)}
-            className="aw-input w-full min-h-[42px] px-3.5"
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="sm:col-span-2">
-          <label
-            htmlFor={`key-${config.capability}`}
-            className="block text-[12px] font-medium text-steel mb-1"
-          >
-            API key (disimpan lokal di SQLite)
-          </label>
-          <input
-            id={`key-${config.capability}`}
-            type="password"
-            value={apiKeyValue}
-            onChange={(e) => setApiKeyValue(e.target.value)}
-            placeholder="Tempel API key saat siap beralih ke Live Mode"
             className="aw-input w-full min-h-[42px] px-3.5"
           />
         </div>

@@ -17,7 +17,7 @@
   --color-ember: #ff5a00;
 
   /* Single-family typography: DM Sans (Cosmica substitute) */
-  --font-cosmica: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-cosmica: "DM Sans Variable", "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
 
   /* Named Radii */
   --radius-badge: 12px;

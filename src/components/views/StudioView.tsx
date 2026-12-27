@@ -12,6 +12,7 @@ import {
   type PreviewSceneItem,
 } from "../VerticalPreviewPlayer";
 import { PreFlightCostModal } from "../PreFlightCostModal";
+import { buildMockWavDataUrl, downloadDataFile } from "@/lib/client-assets";
 import type { PreFlightCostEstimate } from "@/lib/pipeline/cost";
 import {
   AGENT_ROSTER,
@@ -22,7 +23,6 @@ import {
   type KnowledgePackData,
   type ProjectStage,
 } from "@/types/studio";
-import type { StudioEvent } from "@/lib/events";
 
 export interface DetailedScene extends PreviewSceneItem {
   beatType: string;
@@ -52,9 +52,9 @@ export interface ProjectDetailBundle {
     actualCostUsd: number;
     exportMetadata: ExportMetadata;
     masterAnchorUrl: string | null;
-    masterVoUrl: string | null;
+    hasVoiceover: boolean;
     coverUrl: string | null;
-    finalRenderUrl: string | null;
+    hasFinalExport: boolean;
   };
   topic: {
     id: string;
@@ -91,13 +91,13 @@ export interface ProjectDetailBundle {
 
 interface StudioViewProps {
   bundle: ProjectDetailBundle | null;
-  loading: boolean;
-  error: string | null;
   allProjects: Array<{ id: string; title: string; currentStage: ProjectStage }>;
-  liveEvents: StudioEvent[];
   onSwitchProject: (projectId: string) => void;
-  onRefresh: () => Promise<void>;
   onOpenQueue: () => void;
+  onUpdateScene: (sceneId: string, patch: Record<string, unknown>) => Promise<void>;
+  onRegenerateScene: (sceneId: string, visualPrompt: string) => Promise<void>;
+  onUpdateProject: (patch: Record<string, unknown>) => Promise<void>;
+  onAdvanceGate: (gate: "gate_1" | "gate_2" | "gate_3") => Promise<void>;
 }
 
 type WorkspaceTab = "research" | "script" | "keyframes" | "callouts";
@@ -120,13 +120,13 @@ function getStageIndex(stage: ProjectStage): number {
 
 export function StudioView({
   bundle,
-  loading,
-  error,
   allProjects,
-  liveEvents,
   onSwitchProject,
-  onRefresh,
   onOpenQueue,
+  onUpdateScene,
+  onRegenerateScene,
+  onUpdateProject,
+  onAdvanceGate,
 }: StudioViewProps) {
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("keyframes");
   const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
@@ -138,9 +138,12 @@ export function StudioView({
   const [advancingGate, setAdvancingGate] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [voAudioUrl, setVoAudioUrl] = useState<string | null>(null);
 
   const loadedProjectId = bundle?.project.id ?? null;
   const loadedStage = bundle?.project.currentStage ?? null;
+  const hasVoiceover = Boolean(bundle?.project.hasVoiceover);
+  const targetDurationSec = bundle?.project.targetDurationSec ?? 52;
 
   useEffect(() => {
     if (!loadedProjectId || !loadedStage) return;
@@ -155,6 +158,16 @@ export function StudioView({
     }
   }, [loadedProjectId, loadedStage]);
 
+  useEffect(() => {
+    if (!hasVoiceover) {
+      setVoAudioUrl(null);
+      return;
+    }
+    const url = buildMockWavDataUrl(targetDurationSec);
+    setVoAudioUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [hasVoiceover, targetDurationSec]);
+
   const selectedScene = useMemo(() => {
     if (!bundle || bundle.scenes.length === 0) return null;
     return (
@@ -162,31 +175,15 @@ export function StudioView({
     );
   }, [bundle, activeSceneId]);
 
-  if (loading && !bundle) {
-    return (
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-24 flex justify-center">
-        <div className="aw-card p-8 max-w-md text-center">
-          <p className="text-[22px] font-semibold text-obsidian">
-            Memuat Studio...
-          </p>
-          <p className="text-[14px] mt-2 text-steel">
-            Mengambil Knowledge Pack, storyboard 9:16, dan versi aset terakhir.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !bundle) {
+  if (!bundle) {
     return (
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-24 flex justify-center">
         <div className="aw-card p-8 max-w-lg text-center">
           <p className="text-[22px] font-semibold text-obsidian">
-            {error ? "Gagal memuat proyek" : "Pilih proyek terlebih dahulu"}
+            Pilih proyek terlebih dahulu
           </p>
           <p className="text-[14px] mt-2 text-steel">
-            {error ||
-              "Belum ada proyek yang dipilih. Buka Antrean untuk memilih atau membuat topik baru."}
+            Belum ada proyek yang dipilih. Buka Antrean untuk memilih atau membuat topik baru.
           </p>
           <button
             type="button"
@@ -207,20 +204,14 @@ export function StudioView({
   const stillCount = scenes.filter((s) => s.motionMode === "still_25d").length;
   const over60s = project.targetDurationSec > 60;
 
-  const updateScene = async (sceneId: string, patch: Record<string, unknown>) => {
+  const handleUpdateScene = async (
+    sceneId: string,
+    patch: Record<string, unknown>
+  ) => {
     setActionError(null);
     setSavingSceneId(sceneId);
     try {
-      const res = await fetch(`/api/scenes/${sceneId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d.error || "Gagal menyimpan perubahan scene.");
-      }
-      await onRefresh();
+      await onUpdateScene(sceneId, patch);
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Gagal menyimpan scene."
@@ -230,20 +221,14 @@ export function StudioView({
     }
   };
 
-  const regenerateScene = async (sceneId: string, visualPrompt: string) => {
+  const handleRegenerateScene = async (
+    sceneId: string,
+    visualPrompt: string
+  ) => {
     setActionError(null);
     setRegenSceneId(sceneId);
     try {
-      const res = await fetch(`/api/scenes/${sceneId}/regenerate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ visualPrompt }),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d.error || "Gagal regenerasi keyframe scene.");
-      }
-      await onRefresh();
+      await onRegenerateScene(sceneId, visualPrompt);
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Gagal regenerasi scene."
@@ -253,16 +238,10 @@ export function StudioView({
     }
   };
 
-  const updateProject = async (patch: Record<string, unknown>) => {
+  const handleUpdateProject = async (patch: Record<string, unknown>) => {
     setActionError(null);
     try {
-      const res = await fetch(`/api/projects/${project.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) throw new Error("Gagal memperbarui proyek.");
-      await onRefresh();
+      await onUpdateProject(patch);
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Gagal memperbarui proyek."
@@ -275,19 +254,10 @@ export function StudioView({
     setActionError(null);
     setAdvancingGate(true);
     try {
-      const res = await fetch(`/api/projects/${project.id}/advance`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gate: gateModal }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || "Gagal menjalankan tahap berikutnya.");
-      }
+      await onAdvanceGate(gateModal);
       if (gateModal === "gate_1") setWorkspaceTab("keyframes");
       if (gateModal === "gate_2") setWorkspaceTab("callouts");
       setGateModal(null);
-      await onRefresh();
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Gagal memproses gate."
@@ -305,6 +275,40 @@ export function StudioView({
     } catch {
       setActionError("Clipboard browser tidak tersedia.");
     }
+  };
+
+  const handleDownloadExportPack = () => {
+    const manifest = {
+      schemaVersion: "drimit-export/1.0",
+      exportedAt: new Date().toISOString(),
+      project: {
+        id: project.id,
+        title: project.title,
+        formatType: project.formatType,
+        resolution: "1080x1920",
+        fps: 30,
+        durationSec: project.targetDurationSec,
+      },
+      safeZone: { topPx: 180, bottomPx: 420, rightPx: 160, leftPx: 60 },
+      compliance,
+      metadata: project.exportMetadata,
+      scenes: scenes.map((s) => ({
+        order: s.sceneOrder,
+        beat: s.beatType,
+        durationMs: s.targetDurationMs,
+        motionMode: s.motionMode,
+        cameraMotion: s.cameraMotion,
+        displayText: s.displayText,
+        ttsText: s.ttsText,
+        callouts: s.callouts,
+        sfxCuePrompt: s.sfxCuePrompt,
+      })),
+    };
+    downloadDataFile(
+      `drimit-export-${project.id}.json`,
+      JSON.stringify(manifest, null, 2),
+      "application/json"
+    );
   };
 
   const nextGateButton = (() => {
@@ -329,13 +333,9 @@ export function StudioView({
     return null;
   })();
 
-  const projectLiveEvents = liveEvents.filter(
-    (e) => e.projectId === project.id || e.projectId === "global"
-  );
-
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10">
-      {/* Studio Project Header Card (Snow 36px, hairline #ececee) */}
+      {/* Studio Project Header Card */}
       <section className="aw-card p-6 sm:p-8 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -364,11 +364,7 @@ export function StudioView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-[12px] tabular-nums-strict">
-            <span
-              className={
-                over60s ? "aw-badge-ember" : "aw-badge-paper"
-              }
-            >
+            <span className={over60s ? "aw-badge-ember" : "aw-badge-paper"}>
               Durasi {project.targetDurationSec} / 60 dtk
             </span>
             <span className="aw-badge-paper">
@@ -409,7 +405,7 @@ export function StudioView({
           </div>
         </div>
 
-        {/* Clean 6-Agent Progress Bar (Monochrome Zinc + Active Obsidian) */}
+        {/* 6-Agent Monochrome Progress Bar */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-cloud">
           {AGENT_ROSTER.map((ag, idx) => {
             const agentDoneThreshold = [0, 2, 4, 6, 7, 9][idx];
@@ -443,11 +439,7 @@ export function StudioView({
                 </div>
                 <p
                   className={`text-[12px] font-medium mt-1 ${
-                    isCurrent
-                      ? "text-mist"
-                      : isCompleted
-                      ? "text-steel"
-                      : "text-steel"
+                    isCurrent ? "text-mist" : "text-steel"
                   }`}
                 >
                   {isCurrent ? "Aktif" : isCompleted ? "Selesai" : "Menunggu"}
@@ -476,10 +468,9 @@ export function StudioView({
         )}
       </section>
 
-      {/* Main Split Workspace: Left 7 cols Editor + Right 5 cols Sticky 9:16 Preview */}
+      {/* Main Split Workspace */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 xl:col-span-8 space-y-5 min-w-0">
-          {/* Clean Editorial Tab Bar */}
           <div
             role="tablist"
             aria-label="Panel kerja Studio"
@@ -511,7 +502,7 @@ export function StudioView({
             })}
           </div>
 
-          {/* TAB 1: RESEARCH (KNOWLEDGE PACK) */}
+          {/* TAB 1: RESEARCH */}
           {workspaceTab === "research" && (
             <div className="space-y-5">
               {!knowledgePack ? (
@@ -612,7 +603,10 @@ export function StudioView({
                       </h2>
                       <ul className="space-y-2 text-[13px] text-graphite list-disc pl-5">
                         {knowledgePack.scaleAnalogies.map((a, i) => (
-                          <li key={`an-${i}`} className="font-medium text-obsidian">
+                          <li
+                            key={`an-${i}`}
+                            className="font-medium text-obsidian"
+                          >
                             {a}
                           </li>
                         ))}
@@ -644,7 +638,9 @@ export function StudioView({
                         <button
                           key={idx}
                           type="button"
-                          onClick={() => updateProject({ selectedHook: hook })}
+                          onClick={() =>
+                            handleUpdateProject({ selectedHook: hook })
+                          }
                           className={`w-full text-left rounded-[14px] px-4 py-3 text-[13px] transition-colors border ${
                             isSelected
                               ? "bg-obsidian text-snow border-obsidian font-medium"
@@ -666,16 +662,15 @@ export function StudioView({
                   isActive={selectedScene?.id === sc.id}
                   isSaving={savingSceneId === sc.id}
                   onFocus={() => setActiveSceneId(sc.id)}
-                  onSave={(patch) => updateScene(sc.id, patch)}
+                  onSave={(patch) => handleUpdateScene(sc.id, patch)}
                 />
               ))}
             </div>
           )}
 
-          {/* TAB 3: 3D KEYFRAMES (GATE 2) */}
+          {/* TAB 3: 3D KEYFRAMES */}
           {workspaceTab === "keyframes" && (
             <div className="space-y-5">
-              {/* Master Style Anchor Banner */}
               <div className="aw-card p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
                 {project.masterAnchorUrl ? (
                   <img
@@ -698,12 +693,11 @@ export function StudioView({
                     Referensi konsistensi 3D cutaway & kontrol Hybrid Motion
                   </h2>
                   <p className="text-[13px] text-steel">
-                    Inspeksi seluruh gambar statis per scene sebelum produksi video. Gunakan mode <strong className="text-obsidian">I2V Hero</strong> hanya di momen mekanis kunci dan <strong className="text-obsidian">2.5D Still</strong> untuk detail agar hemat 50-70%.
+                    Inspeksi gambar statis per scene sebelum produksi video. Gunakan mode <strong className="text-obsidian">I2V Hero</strong> hanya di momen mekanis kunci dan <strong className="text-obsidian">2.5D Still</strong> untuk detail agar hemat 50-70%.
                   </p>
                 </div>
               </div>
 
-              {/* Scene Keyframe Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {scenes.map((sc) => {
                   const isSelected = selectedScene?.id === sc.id;
@@ -765,7 +759,7 @@ export function StudioView({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  updateScene(sc.id, {
+                                  handleUpdateScene(sc.id, {
                                     motionMode:
                                       sc.motionMode === "i2v"
                                         ? "still_25d"
@@ -784,7 +778,7 @@ export function StudioView({
                                   aria-label={`Pilih versi keyframe Scene ${sc.sceneOrder}`}
                                   value={sc.activeKeyframeVersionId || ""}
                                   onChange={(e) =>
-                                    updateScene(sc.id, {
+                                    handleUpdateScene(sc.id, {
                                       activeKeyframeVersionId: e.target.value,
                                     })
                                   }
@@ -805,7 +799,9 @@ export function StudioView({
                       <div className="flex items-center justify-between gap-2 pt-3 border-t border-cloud">
                         <button
                           type="button"
-                          onClick={() => regenerateScene(sc.id, sc.visualPrompt)}
+                          onClick={() =>
+                            handleRegenerateScene(sc.id, sc.visualPrompt)
+                          }
                           disabled={isRegening}
                           className="aw-btn-neutral min-h-[38px] px-3 text-[12px] inline-flex items-center gap-1.5"
                         >
@@ -818,7 +814,7 @@ export function StudioView({
                         <button
                           type="button"
                           onClick={() =>
-                            updateScene(sc.id, {
+                            handleUpdateScene(sc.id, {
                               approvalStatus:
                                 sc.approvalStatus === "approved"
                                   ? "pending"
@@ -850,10 +846,10 @@ export function StudioView({
               scene={selectedScene}
               exportMetadata={project.exportMetadata}
               onUpdateCallouts={(callouts) =>
-                updateScene(selectedScene.id, { callouts })
+                handleUpdateScene(selectedScene.id, { callouts })
               }
               onUpdateMetadata={(meta) =>
-                updateProject({ exportMetadata: meta })
+                handleUpdateProject({ exportMetadata: meta })
               }
             />
           )}
@@ -865,18 +861,18 @@ export function StudioView({
             scenes={scenes}
             activeSceneId={selectedScene?.id || null}
             onSelectScene={setActiveSceneId}
-            masterVoUrl={project.masterVoUrl}
+            masterVoUrl={voAudioUrl}
             requiresEduDisclaimer={Boolean(compliance?.requiresEduDisclaimer)}
             onUpdateSceneCallouts={(sceneId, callouts) =>
-              updateScene(sceneId, { callouts })
+              handleUpdateScene(sceneId, { callouts })
             }
           />
         </div>
       </section>
 
-      {/* Bottom Operations Deck: Live Log + Compliance Guard + Dark Export Pack Card */}
+      {/* Bottom Operations Deck */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Card 1: Live Agent Log */}
+        {/* Card 1: Agent Activity Log */}
         <div className="lg:col-span-4 aw-card p-7 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -889,22 +885,6 @@ export function StudioView({
             </div>
 
             <ul className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
-              {projectLiveEvents.slice(0, 5).map((evt) => (
-                <li
-                  key={evt.id}
-                  className="aw-subtle-panel p-3 text-[12px]"
-                >
-                  <div className="flex items-center justify-between gap-2 text-steel">
-                    <span className="font-medium text-obsidian">
-                      {evt.agentRole}
-                    </span>
-                    <span className="tabular-nums-strict">
-                      {new Date(evt.timestamp).toLocaleTimeString("id-ID")}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-graphite">{evt.message}</p>
-                </li>
-              ))}
               {jobs.map((job) => (
                 <li
                   key={job.id}
@@ -956,10 +936,7 @@ export function StudioView({
               <>
                 <div className="space-y-2.5">
                   {compliance.platformScores.map((ps) => (
-                    <div
-                      key={ps.platform}
-                      className="aw-subtle-panel p-3"
-                    >
+                    <div key={ps.platform} className="aw-subtle-panel p-3">
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-[13px] text-obsidian">
                           {ps.label}
@@ -1008,14 +985,16 @@ export function StudioView({
               type="checkbox"
               checked={Boolean(compliance?.requiresEduDisclaimer)}
               onChange={(e) =>
-                updateProject({ requiresEduDisclaimer: e.target.checked })
+                handleUpdateProject({
+                  requiresEduDisclaimer: e.target.checked,
+                })
               }
               className="w-5 h-5 accent-obsidian"
             />
           </label>
         </div>
 
-        {/* Card 3: Awesomic Dark Feature Export Pack Card (#18181b) */}
+        {/* Card 3: Dark Export Pack Card */}
         <div className="lg:col-span-4 aw-dark-card p-7 flex flex-col justify-between gap-5">
           <div className="flex gap-4 items-start">
             <div className="w-[82px] aspect-[9/16] bg-snow rounded-[14px] p-1 shrink-0 overflow-hidden">
@@ -1095,14 +1074,15 @@ export function StudioView({
             </div>
 
             <div className="flex flex-wrap gap-2 pt-1">
-              {project.finalRenderUrl ? (
-                <a
-                  href={`${project.finalRenderUrl}?download=1`}
+              {project.hasFinalExport ? (
+                <button
+                  type="button"
+                  onClick={handleDownloadExportPack}
                   className="focus-on-dark flex-1 min-h-[44px] px-4 rounded-[14px] bg-snow text-obsidian font-medium text-[13px] inline-flex items-center justify-center gap-1.5 hover:bg-paper"
                 >
                   <IconDownload className="w-4 h-4" />
                   <span>Unduh Export Pack</span>
-                </a>
+                </button>
               ) : (
                 <button
                   type="button"
@@ -1117,7 +1097,8 @@ export function StudioView({
 
               {project.coverUrl && (
                 <a
-                  href={`${project.coverUrl}?download=1`}
+                  href={project.coverUrl}
+                  download={`drimit-cover-${project.id}.svg`}
                   className="focus-on-dark min-h-[44px] px-4 rounded-[14px] bg-slate text-snow border border-iron font-medium text-[13px] inline-flex items-center justify-center hover:bg-iron"
                 >
                   Cover
@@ -1139,7 +1120,7 @@ export function StudioView({
         }
         description={
           gateModal === "gate_1"
-            ? "Agent 4A akan membuat Master Style Anchor dan Keyframe 3D Cutaway untuk semua scene. Kamu bisa inspeksi dan regenerasi satuan di Gate 2."
+            ? "Agent 4A akan membuat Master Style Anchor dan Keyframe 3D Cutaway untuk semua scene."
             : gateModal === "gate_2"
             ? `Agent 4B & 5 akan memproses ${i2vCount} klip Hero I2V, ${stillCount} scene 2.5D hemat, Voiceover Bahasa Indonesia, dan Compliance Guard.`
             : "Agent 6 akan merakit Export Pack final 1080x1920 beserta Cover 9:16 dan Metadata untuk TikTok, Reels, dan Shorts."

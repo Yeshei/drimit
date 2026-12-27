@@ -1,0 +1,207 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection topics/{topicId}: ownerId (string <= 128, immutable), title (string <= 200), slug (string <= 100, ^[a-z0-9-]+$), category (string <= 40), sensitivityLevel (string <= 32), hookOptions (list <= 6), status (string <= 32), createdAt (string <= 40, immutable)
+// - Collection projects/{projectId}: ownerId (string <= 128, immutable), topicId (string <= 128, immutable), styleBibleId (string <= 128), formatType (string <= 32), title (string <= 200), category (string <= 40), sensitivityLevel (string <= 32), selectedHook (string <= 500), targetDurationSec (number 1..600), currentStage (string <= 32), bgmTrack (string <= 120), estimatedCostUsd (number 0..1000), actualCostUsd (number 0..1000), hasMasterAnchor (bool), hasVoiceover (bool), hasCover (bool), hasFinalExport (bool), knowledgePackJson (string <= 30000), scenesJson (string <= 60000), complianceJson (string <= 12000), exportMetadataJson (string <= 10000), jobsJson (string <= 20000), createdAt (string <= 40, immutable), updatedAt (string <= 40)
+// - Collection styleBibles/{styleId}: ownerId (string <= 128, immutable), name (string <= 100), description (string <= 400), lightingPrompt (string <= 500), materialRulesJson (string <= 4000), cameraRules (string <= 500), negativePrompt (string <= 500), defaultVoiceId (string <= 120), isDefault (bool), createdAt (string <= 40, immutable)
+// - Collection providerSettings/{userId}: docId == userId == request.auth.uid; ownerId (string <= 128, immutable), isMockMode (bool), hardBudgetCapUsd (number 0.5..100), providersJson (string <= 8000), createdAt (string <= 40, immutable), updatedAt (string <= 40)
+//
+// Access Matrix:
+// - topics/{topicId}: get/list/delete: owner (resource.data.ownerId == request.auth.uid); create: authenticated owner (request.resource.data.ownerId == request.auth.uid && isValidTopic); update: owner (immutable ownerId, createdAt && isValidTopic)
+// - projects/{projectId}: get/list/delete: owner (resource.data.ownerId == request.auth.uid); create: authenticated owner (request.resource.data.ownerId == request.auth.uid && isValidProject); update: owner (immutable ownerId, topicId, createdAt && isValidProject)
+// - styleBibles/{styleId}: get/list/delete: owner (resource.data.ownerId == request.auth.uid); create: authenticated owner (request.resource.data.ownerId == request.auth.uid && isValidStyleBible); update: owner (immutable ownerId, createdAt && isValidStyleBible)
+// - providerSettings/{userId}: get/delete: isOwner(userId); list: denied; create: isOwner(userId) && request.resource.data.ownerId == userId && isValidProviderSettings; update: isOwner(userId) && immutable ownerId, createdAt && isValidProviderSettings
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isResourceOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function isIncomingOwner() {
+      return isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidTopic(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'slug', 'category',
+          'sensitivityLevel', 'hookOptions', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'slug', 'category',
+          'sensitivityLevel', 'hookOptions', 'status', 'createdAt'
+        ])
+        && isNonEmptyString(data.ownerId, 128)
+        && isNonEmptyString(data.title, 200)
+        && isNonEmptyString(data.slug, 100)
+        && data.slug.matches('^[a-z0-9-]+$')
+        && data.category in [
+          'sipil', 'mekanik', 'persenjataan_sejarah',
+          'energi', 'infrastruktur', 'alam'
+        ]
+        && data.sensitivityLevel in ['standard', 'cautious', 'high_scrutiny']
+        && data.hookOptions is list
+        && data.hookOptions.size() <= 6
+        && data.status in ['idea', 'in_production', 'completed']
+        && isNonEmptyString(data.createdAt, 40);
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'topicId', 'styleBibleId', 'formatType',
+          'title', 'category', 'sensitivityLevel', 'selectedHook',
+          'targetDurationSec', 'currentStage', 'bgmTrack',
+          'estimatedCostUsd', 'actualCostUsd',
+          'hasMasterAnchor', 'hasVoiceover', 'hasCover', 'hasFinalExport',
+          'knowledgePackJson', 'scenesJson', 'complianceJson',
+          'exportMetadataJson', 'jobsJson', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'topicId', 'styleBibleId', 'formatType',
+          'title', 'category', 'sensitivityLevel', 'selectedHook',
+          'targetDurationSec', 'currentStage', 'bgmTrack',
+          'estimatedCostUsd', 'actualCostUsd',
+          'hasMasterAnchor', 'hasVoiceover', 'hasCover', 'hasFinalExport',
+          'knowledgePackJson', 'scenesJson', 'complianceJson',
+          'exportMetadataJson', 'jobsJson', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.ownerId, 128)
+        && isNonEmptyString(data.topicId, 128)
+        && isNonEmptyString(data.styleBibleId, 128)
+        && data.formatType in ['short_9_16', 'long_16_9', 'carousel_4_5']
+        && isNonEmptyString(data.title, 200)
+        && data.category in [
+          'sipil', 'mekanik', 'persenjataan_sejarah',
+          'energi', 'infrastruktur', 'alam'
+        ]
+        && data.sensitivityLevel in ['standard', 'cautious', 'high_scrutiny']
+        && isBoundedString(data.selectedHook, 500)
+        && data.targetDurationSec is number
+        && data.targetDurationSec >= 1
+        && data.targetDurationSec <= 600
+        && data.currentStage in [
+          'scout', 'research', 'script', 'gate_1', 'keyframe',
+          'gate_2', 'production', 'assembly', 'gate_3', 'done'
+        ]
+        && isNonEmptyString(data.bgmTrack, 120)
+        && data.estimatedCostUsd is number
+        && data.estimatedCostUsd >= 0
+        && data.estimatedCostUsd <= 1000
+        && data.actualCostUsd is number
+        && data.actualCostUsd >= 0
+        && data.actualCostUsd <= 1000
+        && data.hasMasterAnchor is bool
+        && data.hasVoiceover is bool
+        && data.hasCover is bool
+        && data.hasFinalExport is bool
+        && isBoundedString(data.knowledgePackJson, 30000)
+        && isBoundedString(data.scenesJson, 60000)
+        && isBoundedString(data.complianceJson, 12000)
+        && isBoundedString(data.exportMetadataJson, 10000)
+        && isBoundedString(data.jobsJson, 20000)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidStyleBible(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'description', 'lightingPrompt',
+          'materialRulesJson', 'cameraRules', 'negativePrompt',
+          'defaultVoiceId', 'isDefault', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'description', 'lightingPrompt',
+          'materialRulesJson', 'cameraRules', 'negativePrompt',
+          'defaultVoiceId', 'isDefault', 'createdAt'
+        ])
+        && isNonEmptyString(data.ownerId, 128)
+        && isNonEmptyString(data.name, 100)
+        && isBoundedString(data.description, 400)
+        && isNonEmptyString(data.lightingPrompt, 500)
+        && isBoundedString(data.materialRulesJson, 4000)
+        && isNonEmptyString(data.cameraRules, 500)
+        && isNonEmptyString(data.negativePrompt, 500)
+        && isNonEmptyString(data.defaultVoiceId, 120)
+        && data.isDefault is bool
+        && isNonEmptyString(data.createdAt, 40);
+    }
+
+    function isValidProviderSettings(data) {
+      return data.keys().hasAll([
+          'ownerId', 'isMockMode', 'hardBudgetCapUsd',
+          'providersJson', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'isMockMode', 'hardBudgetCapUsd',
+          'providersJson', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.ownerId, 128)
+        && data.isMockMode is bool
+        && data.hardBudgetCapUsd is number
+        && data.hardBudgetCapUsd >= 0.5
+        && data.hardBudgetCapUsd <= 100
+        && isBoundedString(data.providersJson, 8000)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    match /topics/{topicId} {
+      allow get, list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidTopic(request.resource.data);
+      allow update: if isResourceOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidTopic(request.resource.data);
+      allow delete: if isResourceOwner();
+    }
+
+    match /projects/{projectId} {
+      allow get, list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidProject(request.resource.data);
+      allow update: if isResourceOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'topicId', 'createdAt'])
+        && isValidProject(request.resource.data);
+      allow delete: if isResourceOwner();
+    }
+
+    match /styleBibles/{styleId} {
+      allow get, list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidStyleBible(request.resource.data);
+      allow update: if isResourceOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidStyleBible(request.resource.data);
+      allow delete: if isResourceOwner();
+    }
+
+    match /providerSettings/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidProviderSettings(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidProviderSettings(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+  }
+}

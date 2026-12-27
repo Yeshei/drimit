@@ -1,13 +1,6 @@
 import type { Metadata } from "next";
-import { DM_Sans } from "next/font/google";
+import "@fontsource-variable/dm-sans";
 import "./globals.css";
-
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "DRIMIT | Studio Multi-Agent 3D Cutaway",
@@ -21,7 +14,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${dmSans.variable} antialiased`}>
+    <html lang="id" className="antialiased">
       <body className="min-h-dvh flex flex-col bg-paper text-graphite">
         <a href="#main-content" className="skip-link">
           Lewati ke konten utama

@@ -1,0 +1,337 @@
+{
+  "entities": {
+    "Topic": {
+      "title": "Topic",
+      "description": "A How-The-World-Works topic idea in a creator's personal Topic Scout bank.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning creator",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Indonesian topic headline",
+          "maxLength": 200
+        },
+        "slug": {
+          "type": "string",
+          "description": "URL-safe deduplication slug",
+          "maxLength": 100,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Engineering category enum",
+          "maxLength": 40
+        },
+        "sensitivityLevel": {
+          "type": "string",
+          "description": "Compliance scrutiny level",
+          "maxLength": 32
+        },
+        "hookOptions": {
+          "type": "array",
+          "description": "Curiosity hook candidates",
+          "maxItems": 6
+        },
+        "status": {
+          "type": "string",
+          "description": "Topic lifecycle status",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "slug",
+        "category",
+        "sensitivityLevel",
+        "hookOptions",
+        "status",
+        "createdAt"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A multi-agent 3D cutaway video production project owned by a signed-in creator.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning creator",
+          "maxLength": 128
+        },
+        "topicId": {
+          "type": "string",
+          "description": "Source topic document ID",
+          "maxLength": 128
+        },
+        "styleBibleId": {
+          "type": "string",
+          "description": "Active Style Bible document ID",
+          "maxLength": 128
+        },
+        "formatType": {
+          "type": "string",
+          "description": "Target format adapter (short_9_16, long_16_9, carousel_4_5)",
+          "maxLength": 32
+        },
+        "title": {
+          "type": "string",
+          "description": "Project title",
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "description": "Engineering category",
+          "maxLength": 40
+        },
+        "sensitivityLevel": {
+          "type": "string",
+          "description": "Sensitivity tier",
+          "maxLength": 32
+        },
+        "selectedHook": {
+          "type": "string",
+          "description": "Selected 3-second opening hook",
+          "maxLength": 500
+        },
+        "targetDurationSec": {
+          "type": "number",
+          "description": "Target runtime in seconds"
+        },
+        "currentStage": {
+          "type": "string",
+          "description": "Current pipeline stage or gate",
+          "maxLength": 32
+        },
+        "bgmTrack": {
+          "type": "string",
+          "description": "Selected BGM track identifier",
+          "maxLength": 120
+        },
+        "estimatedCostUsd": {
+          "type": "number",
+          "description": "Estimated live API cost in USD"
+        },
+        "actualCostUsd": {
+          "type": "number",
+          "description": "Actual charged cost in USD"
+        },
+        "hasMasterAnchor": {
+          "type": "boolean",
+          "description": "Whether Master Style Anchor has been generated"
+        },
+        "hasVoiceover": {
+          "type": "boolean",
+          "description": "Whether Master Voiceover has been generated"
+        },
+        "hasCover": {
+          "type": "boolean",
+          "description": "Whether 9:16 Cover poster has been generated"
+        },
+        "hasFinalExport": {
+          "type": "boolean",
+          "description": "Whether Export Pack has been finalized"
+        },
+        "knowledgePackJson": {
+          "type": "string",
+          "description": "Serialized Layer-1 Canonical Knowledge Pack JSON",
+          "maxLength": 30000
+        },
+        "scenesJson": {
+          "type": "string",
+          "description": "Serialized storyboard scenes, prompts, callouts, and version history JSON",
+          "maxLength": 60000
+        },
+        "complianceJson": {
+          "type": "string",
+          "description": "Serialized multi-platform compliance audit JSON",
+          "maxLength": 12000
+        },
+        "exportMetadataJson": {
+          "type": "string",
+          "description": "Serialized TikTok/Reels/Shorts export copy JSON",
+          "maxLength": 10000
+        },
+        "jobsJson": {
+          "type": "string",
+          "description": "Serialized agent job log history JSON",
+          "maxLength": 20000
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO-8601 last update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "topicId",
+        "styleBibleId",
+        "formatType",
+        "title",
+        "category",
+        "sensitivityLevel",
+        "selectedHook",
+        "targetDurationSec",
+        "currentStage",
+        "bgmTrack",
+        "estimatedCostUsd",
+        "actualCostUsd",
+        "hasMasterAnchor",
+        "hasVoiceover",
+        "hasCover",
+        "hasFinalExport",
+        "knowledgePackJson",
+        "scenesJson",
+        "complianceJson",
+        "exportMetadataJson",
+        "jobsJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StyleBible": {
+      "title": "StyleBible",
+      "description": "A reusable 3D cutaway visual style lock preset owned by a creator.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning creator",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Preset display name",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "description": "Preset visual summary",
+          "maxLength": 400
+        },
+        "lightingPrompt": {
+          "type": "string",
+          "description": "Lighting prompt directives",
+          "maxLength": 500
+        },
+        "materialRulesJson": {
+          "type": "string",
+          "description": "Serialized cutaway material color rules JSON",
+          "maxLength": 4000
+        },
+        "cameraRules": {
+          "type": "string",
+          "description": "9:16 camera framing directives",
+          "maxLength": 500
+        },
+        "negativePrompt": {
+          "type": "string",
+          "description": "Forbidden visual artifacts prompt",
+          "maxLength": 500
+        },
+        "defaultVoiceId": {
+          "type": "string",
+          "description": "Default narrator voice ID",
+          "maxLength": 120
+        },
+        "isDefault": {
+          "type": "boolean",
+          "description": "Whether this preset is active default"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "description",
+        "lightingPrompt",
+        "materialRulesJson",
+        "cameraRules",
+        "negativePrompt",
+        "defaultVoiceId",
+        "isDefault",
+        "createdAt"
+      ]
+    },
+    "ProviderSettings": {
+      "title": "ProviderSettings",
+      "description": "Per-user studio provider configuration, Dry-Run mode flag, and Hard Budget Cap.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID",
+          "maxLength": 128
+        },
+        "isMockMode": {
+          "type": "boolean",
+          "description": "Whether $0 Dry-Run mode is active"
+        },
+        "hardBudgetCapUsd": {
+          "type": "number",
+          "description": "Maximum allowed USD spend per project"
+        },
+        "providersJson": {
+          "type": "string",
+          "description": "Serialized non-secret provider/model/unit-cost configuration JSON",
+          "maxLength": 8000
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 creation timestamp",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO-8601 last update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "isMockMode",
+        "hardBudgetCapUsd",
+        "providersJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/topics/{topicId}": {
+      "schema": "Topic",
+      "description": "Creator-owned topic ideas for DRIMIT How-The-World-Works videos"
+    },
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Creator-owned 3D cutaway video production projects and embedded pipeline artifacts"
+    },
+    "/styleBibles/{styleId}": {
+      "schema": "StyleBible",
+      "description": "Creator-owned 3D cutaway Style Bible presets"
+    },
+    "/providerSettings/{userId}": {
+      "schema": "ProviderSettings",
+      "description": "Creator-owned provider preferences and budget cap keyed by Firebase Auth UID"
+    }
+  }
+}

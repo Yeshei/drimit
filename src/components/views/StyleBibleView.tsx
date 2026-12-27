@@ -16,10 +16,22 @@ export interface StyleBibleItem {
 
 interface StyleBibleViewProps {
   styleBibles: StyleBibleItem[];
-  onRefresh: () => Promise<void>;
+  onSetDefault: (id: string) => Promise<void>;
+  onCreateStyleBible: (input: {
+    name: string;
+    description: string;
+    lightingPrompt: string;
+    cameraRules: string;
+    negativePrompt: string;
+    defaultVoiceId: string;
+  }) => Promise<void>;
 }
 
-export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) {
+export function StyleBibleView({
+  styleBibles,
+  onSetDefault,
+  onCreateStyleBible,
+}: StyleBibleViewProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [lightingPrompt, setLightingPrompt] = useState(
@@ -37,13 +49,8 @@ export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) 
 
   const handleSetDefault = async (id: string) => {
     setFeedback(null);
-    await fetch("/api/style-bibles", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, setDefault: true }),
-    });
-    await onRefresh();
-    setFeedback("Preset default Style Bible diperbarui.");
+    await onSetDefault(id);
+    setFeedback("Preset default Style Bible diperbarui di Firestore.");
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -55,26 +62,19 @@ export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) 
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/style-bibles", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          description:
-            description.trim() ||
-            "Preset 3D cutaway kustom untuk konsistensi pencahayaan dan material antar-scene.",
-          lightingPrompt,
-          cameraRules,
-          negativePrompt,
-          defaultVoiceId: voiceId,
-          setDefault: false,
-        }),
+      await onCreateStyleBible({
+        name: name.trim(),
+        description:
+          description.trim() ||
+          "Preset 3D cutaway kustom untuk konsistensi pencahayaan dan material antar-scene.",
+        lightingPrompt,
+        cameraRules,
+        negativePrompt,
+        defaultVoiceId: voiceId,
       });
-      if (!res.ok) throw new Error("Gagal menyimpan preset baru.");
       setName("");
       setDescription("");
-      await onRefresh();
-      setFeedback("Style Bible baru tersimpan ke SQLite.");
+      setFeedback("Style Bible baru tersimpan ke Firestore.");
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : "Gagal menyimpan.");
     } finally {
@@ -189,6 +189,7 @@ export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) 
                 id="sb-name"
                 type="text"
                 required
+                maxLength={100}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: Cutaway X-Ray Industrial v2"
@@ -206,6 +207,7 @@ export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) 
                 id="sb-voice"
                 type="text"
                 required
+                maxLength={120}
                 value={voiceId}
                 onChange={(e) => setVoiceId(e.target.value)}
                 className="aw-input w-full min-h-[44px] px-4"
@@ -223,6 +225,7 @@ export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) 
             <input
               id="sb-desc"
               type="text"
+              maxLength={400}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Jelaskan warna material & pencahayaan khas preset ini"
@@ -240,6 +243,7 @@ export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) 
             <textarea
               id="sb-lighting"
               rows={2}
+              maxLength={500}
               value={lightingPrompt}
               onChange={(e) => setLightingPrompt(e.target.value)}
               className="aw-input w-full p-3.5"
@@ -257,6 +261,7 @@ export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) 
               <textarea
                 id="sb-camera"
                 rows={2}
+                maxLength={500}
                 value={cameraRules}
                 onChange={(e) => setCameraRules(e.target.value)}
                 className="aw-input w-full p-3.5"
@@ -272,6 +277,7 @@ export function StyleBibleView({ styleBibles, onRefresh }: StyleBibleViewProps) 
               <textarea
                 id="sb-negative"
                 rows={2}
+                maxLength={500}
                 value={negativePrompt}
                 onChange={(e) => setNegativePrompt(e.target.value)}
                 className="aw-input w-full p-3.5"
