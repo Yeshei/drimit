@@ -1,31 +1,25 @@
 # DRIMIT
 
-Multi-agent 3D cutaway content automation studio for Indonesian **"How the World Works"** videos (Phase 1: TikTok, Instagram Reels, and YouTube Shorts `9:16`, semi-auto with 3 Approval Gates; architecture ready for YouTube Long-Form `16:9` and Carousel `4:5`).
+An Indonesian-language editorial studio for 9:16 educational storyboards. Phase 1 runs **simulation only**. Even if a previous workspace saved a Live preference, this version makes no paid AI calls. Outputs are a JSON storyboard and SVG illustrations. The silent preview does not render an MP4, verify facts, or certify platform eligibility.
 
-## Key Capabilities (Milestone 1)
+## Run locally
 
-- **2-Layer Multi-Format Architecture:** Separates format-agnostic **Canonical Knowledge Packs** from per-format production projects (`short_9_16`, future `long_16_9` & `carousel_4_5`).
-- **6-Agent Semi-Auto Pipeline + 3 Approval Gates:**
-  1. **Topic Scout** (`#4da2ff`)
-  2. **Tech Researcher** (`#e9ccff`)
-  3. **Script & Storyboard (Dual-Script Indonesian)** (`#ffd731`) -> **Gate 1**
-  4. **3D Cutaway Director (Master Anchor + Hybrid I2V / 2.5D Still)** (`#fb4903`) -> **Gate 2**
-  5. **Audio & Voiceover Engineer (Indonesian VO + Word Sync + SFX)** (`#5c4ade`)
-  6. **Assembler & Compliance QA (TikTok / Reels / Shorts Policy Guard)** (`#55db9c`) -> **Gate 3 & Export Pack**
-- **Interactive 9:16 Preview Player:** Universal / TikTok / Reels / Shorts Safe Zone overlay toggles, kinetic Indonesian subtitles, educational disclaimer badge, and click/keyboard-adjustable 3D callout pins.
-- **SQLite + Drizzle ORM + Local Storage Adapter + SSE Live Feed:** Persistent job tracking, versioned asset history, partial single-scene regeneration, and live Marquee status streaming.
-- **BYOK Provider Settings & Dry-Run Mode (\$0):** Test the full pipeline end-to-end with \$0 spend before switching to live API keys (Gemini/Claude, Flux Kontext, Kling, ElevenLabs).
+Use Node 24 and npm. Run `npm ci`, then `npm run dev`. For the static build run `npm run build`, then `npm start` (port 8080 by default). The repository uses Next.js static export and a Node file server. Firebase Auth and Cloud Firestore run through the browser SDK.
 
-## Getting Started
+The guest workspace is a preview. Sign in **before editing** to save in your own workspace. Drafts stay in memory across tabs within the app, scoped to the current account and project. Save before leaving the page or signing out. Real sign-in targets the Firebase project and named database in `firebase-applet-config.json`. Use an isolated Firebase project with Google sign-in, an authorized development domain and the included Firestore rules for development. Never put vendor secrets in client configuration.
 
-```bash
-npm install
-npm run dev
-```
+## Editorial workflow
 
-For production build:
+1. Choose a topic and review the template. Unsupported topics have placeholders. Verify claims externally. Selecting another hook replaces the opening text and narration draft after confirmation.
+2. Gate 1 produces simulated SVG keyframes. Review every scene individually. Gate 2 requires all approvals. Regenerating a frame reopens review. Script changes return to Gate 1.
+3. Review caption, pins, timing and safe zones. Gate 3 marks the storyboard complete. Download JSON and SVG separately. Changes invalidate the current export.
 
-```bash
-npm run build
-npm run start
-```
+Settings contain illustrative rates only. The simulation counts research on the first Gate 1, images, individual regenerations, five-second I2V units per scene, one-minute narration units and SFX. The newest job stores the accumulated estimate, including repeated steps. Older projects use the previously recorded simulated cost as a baseline since historical Dry-Run estimates cannot be reconstructed. Actual charges remain zero. The cap is a rehearsal in the client workflow, not a billing enforcement service.
+
+## Verification
+
+- `npm run lint`, `npx tsc --noEmit`, `npm run build`
+- `npm test` runs offline tests. For integration coverage start a separate local Firestore emulator with project ID `demo-drimit`, port 8888 and `firestore.rules`. Run `FIRESTORE_EMULATOR_HOST=127.0.0.1:8888 npm test`. Tests use mock users and do not import the deployed Firebase configuration.
+- In Chromium, check 1440×900, 390×844 and 320×640. Open both dialogs, verify the confirmation button is visible and keyboard focus returns after Escape. Edit a script, switch tabs and return. Seek to the end while paused. Confirm that the final scene is visible and failed saves retain the draft.
+
+No live providers, rendering workers or distribution integrations are included in this phase.

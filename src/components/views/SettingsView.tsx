@@ -11,7 +11,6 @@ export interface ProviderConfigItem extends ProviderEntry {
 
 interface SettingsViewProps {
   configs: ProviderConfigItem[];
-  onToggleMockMode: (nextMock: boolean) => Promise<void>;
   onSaveBudgetCap: (capUsd: number) => Promise<void>;
   onSaveProvider: (entry: ProviderEntry) => Promise<void>;
 }
@@ -26,31 +25,14 @@ const CAPABILITY_TITLES: Record<ProviderEntry["capability"], string> = {
 
 export function SettingsView({
   configs,
-  onToggleMockMode,
   onSaveBudgetCap,
   onSaveProvider,
 }: SettingsViewProps) {
-  const isMockMode = configs.every((c) => c.isMockMode);
   const currentCap = configs[0]?.hardBudgetCapUsd ?? 5.0;
 
   const [budgetCap, setBudgetCap] = useState(currentCap);
   const [savingGlobal, setSavingGlobal] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const toggleMockMode = async (nextMock: boolean) => {
-    setSavingGlobal(true);
-    setNotice(null);
-    try {
-      await onToggleMockMode(nextMock);
-      setNotice(
-        nextMock
-          ? "Dry-Run / Mock Mode diaktifkan. Seluruh pipeline berjalan gratis ($0)."
-          : "Live API Mode diaktifkan."
-      );
-    } finally {
-      setSavingGlobal(false);
-    }
-  };
 
   const saveBudgetCap = async () => {
     setSavingGlobal(true);
@@ -61,6 +43,8 @@ export function SettingsView({
       setNotice(
         `Hard Budget Cap diperbarui ke $${clamped.toFixed(2)} per proyek di Firestore.`
       );
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Batas belum tersimpan.");
     } finally {
       setSavingGlobal(false);
     }
@@ -70,13 +54,13 @@ export function SettingsView({
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-12">
       <section className="space-y-3 max-w-2xl">
         <span className="aw-badge-outline bg-snow inline-block">
-          BYOK Provider Adapter · Firestore Sync
+          Simulasi · Firestore
         </span>
         <h1 className="text-[clamp(36px,5vw,52px)] font-semibold leading-[1.15] tracking-[-0.02em] text-obsidian">
           Settings & kontrol biaya
         </h1>
         <p className="text-[16px] text-steel">
-          Atur vendor AI (Gemini, Claude, Flux Kontext, Kling, ElevenLabs), estimasi harga per unit, serta Hard Budget Cap. Semua pengaturan tersimpan aman per akun Google di Firestore.
+          Nama model dan tarif hanya untuk menghitung estimasi. Jangan masukkan API key.
         </p>
       </section>
 
@@ -91,49 +75,22 @@ export function SettingsView({
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="aw-card p-7 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[12px] text-steel">Mode eksekusi</p>
-              <h2 className="text-[20px] font-semibold text-obsidian mt-1">
-                {isMockMode ? "Dry-Run / Mock Mode ($0)" : "Live API Mode (BYOK)"}
-              </h2>
-            </div>
-            <span className={isMockMode ? "aw-badge-paper" : "aw-badge-ember"}>
-              {isMockMode ? "Mock aktif" : "Live aktif"}
-            </span>
-          </div>
+          <span className="aw-badge-paper">Simulasi aktif · $0</span>
+          <h2 className="text-[20px] font-semibold text-obsidian">Mode simulasi</h2>
           <p className="text-[14px] text-steel">
-            Saat Dry-Run aktif, seluruh 6 agent menghasilkan Knowledge Pack, storyboard Bahasa Indonesia, 3D cutaway 9:16, audio WAV, dan Export Pack tanpa memotong kredit API.
+            Integrasi API belum tersedia. Studio membuat storyboard JSON dan ilustrasi SVG tanpa menghasilkan video atau narasi.
           </p>
-          <div className="flex flex-wrap gap-2.5 pt-1">
-            <button
-              type="button"
-              disabled={savingGlobal || isMockMode}
-              onClick={() => toggleMockMode(true)}
-              className="aw-btn-primary min-h-[44px] px-5"
-            >
-              Pakai Dry-Run ($0)
-            </button>
-            <button
-              type="button"
-              disabled={savingGlobal || !isMockMode}
-              onClick={() => toggleMockMode(false)}
-              className="aw-btn-neutral min-h-[44px] px-5"
-            >
-              Aktifkan Live API
-            </button>
-          </div>
         </div>
 
         <div className="aw-card p-7 space-y-4">
           <div>
-            <p className="text-[12px] text-steel">Anti-bakar kredit</p>
+            <p className="text-[12px] text-steel">Kontrol estimasi</p>
             <h2 className="text-[20px] font-semibold text-obsidian mt-1">
-              Hard Budget Cap per proyek
+              Batas simulasi per proyek
             </h2>
           </div>
           <p className="text-[14px] text-steel">
-            Jika estimasi Pre-Flight di Gate 1 atau Gate 2 melewati batas ini saat mode Live API aktif, tombol eksekusi otomatis terkunci.
+            Estimasi terakumulasi setiap kali membuat keyframe, melakukan regenerasi, atau menyiapkan preview. Langkah yang melampaui batas akan ditahan.
           </p>
           <div className="flex flex-wrap items-end gap-3 pt-1">
             <div className="flex-1 min-w-[160px]">
@@ -146,7 +103,7 @@ export function SettingsView({
               <input
                 id="hard-budget-cap-input"
                 type="number"
-                step="0.5"
+                step="0.01"
                 min="0.5"
                 max="100"
                 value={budgetCap}
@@ -176,7 +133,12 @@ export function SettingsView({
               key={cfg.id}
               config={cfg}
               onSave={async (updated) => {
-                await onSaveProvider(updated);
+                try {
+                  await onSaveProvider(updated);
+                } catch (error) {
+                  setNotice(error instanceof Error ? error.message : "Tarif belum tersimpan.");
+                  return;
+                }
                 setNotice(
                   `Konfigurasi ${cfg.capability.toUpperCase()} tersimpan ke Firestore.`
                 );

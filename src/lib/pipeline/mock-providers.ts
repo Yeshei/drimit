@@ -219,7 +219,7 @@ export function mockBuildKnowledgePack(params: {
     };
   }
 
-  if (params.category === "sipil" || /gedung|pencakar|gempa|bandul|tmd/.test(lower)) {
+  if (/tuned mass damper|\btmd\b|bandul gedung/.test(lower)) {
     return {
       summaryId:
         "Gedung pencakar langit modern tidak dibuat kaku seperti batu, melainkan dirancang fleksibel dan dilengkapi Tuned Mass Damper (bandul baja raksasa di puncak) serta fondasi tiang pancang dalam yang mengimbangi ayunan gempa dan angin kencang.",
@@ -285,66 +285,15 @@ export function mockBuildKnowledgePack(params: {
     };
   }
 
-  // Generic robust Indonesian How-Things-Work engineering breakdown
+  // Never present an unrelated mechanism as research for an unknown topic.
   return {
-    summaryId: `${params.title} bekerja dengan menggabungkan rangka pelindung luar, komponen penggerak internal, serta sistem distribusi gaya terukur agar energi dapat dialirkan secara aman dan efisien.`,
-    components: [
-      {
-        name: "Rangka Pelindung Luar (Outer Housing)",
-        function: "Melindungi mekanisme inti dari tekanan lingkungan dan menjaga kesejajaran komponen.",
-        cutawayColor: "#cccccc",
-      },
-      {
-        name: "Penggerak Utama (Core Actuator)",
-        function: "Mengubah energi awal menjadi gerak mekanis terarah dengan torsi stabil.",
-        cutawayColor: "#fb4903",
-      },
-      {
-        name: "Saluran Transmisi & Kontrol",
-        function: "Mengalirkan tenaga dan mengatur ritme kerja antar bagian agar tidak saling bertabrakan.",
-        cutawayColor: "#4da2ff",
-      },
-      {
-        name: "Peredam & Pengunci Keamanan",
-        function: "Menjaga tekanan tetap dalam batas aman serta mencegah keausan dini.",
-        cutawayColor: "#55db9c",
-      },
-    ],
-    mechanismSteps: [
-      {
-        step: 1,
-        title: "Pemicu Awal & Input Energi",
-        explanation: "Sistem menerima input gaya, tekanan fluida, atau arus yang memicu fase pertama.",
-      },
-      {
-        step: 2,
-        title: "Transmisi Mekanis Internal",
-        explanation: "Komponen inti meneruskan gaya melewati jalur terukur dengan kerugian energi seminimal mungkin.",
-      },
-      {
-        step: 3,
-        title: "Regulasi Tekanan & Keseimbangan",
-        explanation: "Sensor mekanis atau katup penyeimbang menjaga agar struktur tidak mengalami beban berlebih.",
-      },
-      {
-        step: 4,
-        title: "Output Kerja & Siklus Berulang",
-        explanation: "Hasil kerja akhir tercapai dan sistem kembali ke posisi siap untuk siklus berikutnya.",
-      },
-    ],
-    scaleAnalogies: [
-      "Presisi celah antar komponennya lebih tipis daripada sehelai kertas fotokopi.",
-    ],
-    glossary: [
-      { term: "Actuator", phoneticId: "ak-tu-a-tor", meaning: "Komponen penggerak yang mengubah energi menjadi gerak fisik." },
-      { term: "Cutaway", phoneticId: "kat-a-wey", meaning: "Teknik irisan melintang untuk melihat isi dalam sebuah objek." },
-    ],
-    verifiedFacts: [
-      "Setiap tahapan dirancang berurutan secara kausal sehingga mudah divisualisasikan dalam format 3D cutaway 9:16.",
-    ],
-    sources: [
-      "Mechanical Engineering Principles & Systems Reference",
-    ],
+    summaryId: `Belum ada riset untuk “${params.title}”. Isi storyboard ini dengan hasil riset sendiri.`,
+    components: [{ name: "Objek utama", function: "Tambahkan keterangan dari sumber.", cutawayColor: "#52525b" }],
+    mechanismSteps: ["Konteks", "Proses awal", "Penjelasan utama", "Hasil"].map((title, index) => ({
+      step: index + 1, title, explanation: `[Lengkapi bagian ${index + 1} tentang ${params.title} berdasarkan sumber.]`,
+    })),
+    scaleAnalogies: ["[Tambahkan contoh yang sudah diperiksa.]"],
+    glossary: [], verifiedFacts: [], sources: [],
   };
 }
 
@@ -560,7 +509,7 @@ export function mockRunComplianceAudit(params: {
         platform: "tiktok",
         label: "TikTok",
         risk: "safe",
-        notes: "Aman penuh untuk distribusi FYP kategori Edukasi & Rekayasa.",
+        notes: "Periksa kelayakan distribusi secara manual.",
       },
       {
         platform: "reels",
@@ -572,12 +521,12 @@ export function mockRunComplianceAudit(params: {
         platform: "shorts",
         label: "YouTube Shorts",
         risk: "safe",
-        notes: "Ramah monetisasi penuh untuk kategori Sains & Teknologi.",
+        notes: "Periksa kelayakan monetisasi secara manual.",
       },
     ],
     flaggedPhrases: [],
     requiresEduDisclaimer: false,
-    visualSafetyNotes: "Visual 3D cutaway aman di seluruh platform 9:16.",
+    visualSafetyNotes: "Visual belum diperiksa.",
   };
 }
 

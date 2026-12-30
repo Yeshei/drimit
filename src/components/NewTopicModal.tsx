@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import { StudioDialog } from "./StudioDialog";
 import { IconClose } from "./SlushArtwork";
 import { CATEGORY_LABELS, type TopicCategory } from "@/types/studio";
 
@@ -32,24 +33,10 @@ export function NewTopicModal({
   const [category, setCategory] = useState<TopicCategory>("mekanik");
   const defaultStyleId =
     styleBibles.find((s) => s.isDefault)?.id || styleBibles[0]?.id || "";
-  const [styleBibleId, setStyleBibleId] = useState(defaultStyleId);
+  const [selection, setStyleBibleId] = useState("");
+  const styleBibleId = styleBibles.some(style => style.id === selection) ? selection : defaultStyleId;
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!styleBibleId && defaultStyleId) {
-      setStyleBibleId(defaultStyleId);
-    }
-  }, [defaultStyleId, styleBibleId]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !submitting) onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, submitting, onClose]);
 
   if (!open) return null;
 
@@ -82,16 +69,8 @@ export function NewTopicModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-obsidian/45 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="new-topic-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !submitting) onClose();
-      }}
-    >
-      <div className="w-full max-w-xl aw-card p-7 sm:p-8">
+    <StudioDialog labelId="new-topic-modal-title" busy={submitting} onClose={onClose}>
+      <div className="w-full max-w-xl aw-card p-4 sm:p-8">
         <div className="flex items-start justify-between gap-4 pb-5 border-b border-cloud">
           <div>
             <span className="aw-badge-ember inline-block mb-2">
@@ -135,7 +114,7 @@ export function NewTopicModal({
               className="aw-input w-full min-h-[46px] px-4 py-2.5 placeholder:text-fog"
             />
             <p className="text-[12px] text-steel mt-2">
-              Agent 2 (Tech Researcher) dan Agent 3 (Scriptwriter ID) akan otomatis menyusun riset & storyboard, lalu berhenti di Gate 1 untuk review kamu.
+              Simulasi menggunakan template. Tinjau naskah dan periksa sumber sebelum melanjutkan.
             </p>
           </div>
 
@@ -202,7 +181,7 @@ export function NewTopicModal({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+          <div className="dialog-actions flex flex-wrap items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
@@ -218,11 +197,11 @@ export function NewTopicModal({
             >
               {submitting
                 ? "Menjalankan Riset & Script..."
-                : "Jalankan Agent 2 & 3"}
+                : "Buat draf simulasi"}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </StudioDialog>
   );
 }

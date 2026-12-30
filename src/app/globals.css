@@ -294,3 +294,22 @@
 .skip-link:focus {
   left: 12px;
 }
+
+.studio-dialog {
+  margin: auto;
+  background: transparent;
+  color: inherit;
+  width: min(36rem, 100vw - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  overscroll-behavior: contain;
+  border-radius: 24px;
+}
+.studio-dialog::backdrop { background: rgb(24 24 27 / 45%); }
+.studio-dialog .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-snow);
+  padding-block: 12px;
+  margin-bottom: -12px;
+  border-top: 1px solid var(--color-cloud);
+}

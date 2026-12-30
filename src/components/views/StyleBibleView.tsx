@@ -49,7 +49,12 @@ export function StyleBibleView({
 
   const handleSetDefault = async (id: string) => {
     setFeedback(null);
-    await onSetDefault(id);
+    try {
+      await onSetDefault(id);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Preset belum tersimpan.");
+      return;
+    }
     setFeedback("Preset default Style Bible diperbarui di Firestore.");
   };
 
