@@ -110,7 +110,7 @@ export function TopShell({
             <span className="w-1.5 h-1.5 rounded-full bg-steel"
               aria-hidden="true"
             />
-            Simulasi · $0
+            Visual simulasi
           </button>
 
           {userEmail ? (
@@ -276,7 +276,7 @@ export function TopShell({
               }}
               className="aw-btn-neutral min-h-[42px] px-3.5 text-[13px]"
             >
-              Simulasi · $0
+              Visual simulasi
             </button>
           </div>
         </div>

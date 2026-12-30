@@ -18,6 +18,7 @@ import {
 } from "@/lib/firebase";
 import {
   advanceGateFirestore,
+  saveResearchFirestore,
   buildShowcaseSeed,
   calculatePreFlightCostClient,
   createStyleBibleFirestore,
@@ -214,7 +215,7 @@ export function BedahStudioApp() {
             settingsRef,
             (snap) => {
               if (snap.exists()) {
-                setStatusMessage("Workspace simulasi terhubung ke Firestore.");
+                setStatusMessage("Workspace terhubung ke Firestore.");
                 setProviderSettings(
                   { ...snap.data(), isMockMode: true } as FirestoreProviderSettingsDoc
                 );
@@ -669,6 +670,13 @@ export function BedahStudioApp() {
           <StudioView
             key={activeProjectDoc?.id}
             bundle={projectBundle}
+            canResearch={!!user && activeProjectDoc?.ownerId === user.uid}
+            onSaveResearch={async (result, approvals) => {
+              const u = await requireSignedInUser();
+              if (!activeProjectDoc || activeProjectDoc.ownerId !== u.uid) throw new Error("Pilih proyek milik akun ini.");
+              await saveResearchFirestore(activeProjectDoc, result, approvals);
+              setStatusMessage("Riset dan naskah tersimpan. Tinjau di Gate 1.");
+            }}
             allProjects={projects.map((p) => ({
               id: p.id,
               title: p.title,

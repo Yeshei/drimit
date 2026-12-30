@@ -2,7 +2,15 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
-const PORT = Number(process.env.PORT || 8080);
+import { createIntelligenceApi } from "./server/api.mjs";
+import firebase from "./firebase-applet-config.json" with { type: "json" };
+
+const dev = process.argv.includes("--dev");
+const PORT = Number(process.env.PORT || (dev ? 3000 : 8080));
+const app = dev ? (await import("next")).default({ dev, port: PORT }) : null;
+await app?.prepare();
+const nextHandler = app?.getRequestHandler();
+const intelligence = createIntelligenceApi(firebase);
 const OUT_DIR = path.join(process.cwd(), "out");
 
 const MIME_TYPES = {
@@ -23,6 +31,8 @@ const MIME_TYPES = {
 
 const server = http.createServer((req, res) => {
   const rawUrl = (req.url || "/").split("?")[0];
+  if (rawUrl === "/api/intelligence") return intelligence(req, res);
+  if (nextHandler) return nextHandler(req, res);
   let safePath;
   try {
     safePath = path.posix.normalize("/" + decodeURIComponent(rawUrl));

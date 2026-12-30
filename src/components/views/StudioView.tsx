@@ -1,6 +1,9 @@
 "use client";
 
 import Image from "next/image";
+import { ResearchPanel } from "../ResearchPanel";
+import { reviewIsCurrent } from "@/lib/review";
+import type { ResearchResult } from "@/types/studio";
 
 import { useDraft, usePendingDrafts } from "../EditorDrafts";
 import React, { useMemo, useState } from "react";
@@ -94,6 +97,8 @@ export interface ProjectDetailBundle {
 }
 
 interface StudioViewProps {
+  canResearch: boolean;
+  onSaveResearch: (result: ResearchResult | null, approvals: boolean[]) => Promise<void>;
   bundle: ProjectDetailBundle | null;
   allProjects: Array<{ id: string; title: string; currentStage: ProjectStage }>;
   onSwitchProject: (projectId: string) => void;
@@ -123,6 +128,8 @@ function getStageIndex(stage: ProjectStage): number {
 }
 
 export function StudioView({
+  canResearch,
+  onSaveResearch,
   bundle,
   allProjects,
   onSwitchProject,
@@ -134,7 +141,8 @@ export function StudioView({
 }: StudioViewProps) {
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(() => {
     switch (bundle?.project.currentStage) {
-      case "gate_1": case "script": return "script";
+      case "gate_1": return bundle?.knowledgePack?.research ? "script" : "research";
+      case "script": return "script";
       case "gate_2": case "keyframe": return "keyframes";
       case "gate_3": case "done": return "callouts";
       default: return "research";
@@ -190,7 +198,10 @@ export function StudioView({
     setReviewRevision(project.revision);
     setGateModal(gate);
   };
-  const blocked = reviewRevision !== project.revision
+  const research = knowledgePack?.research;
+  const needsReview = research && !reviewIsCurrent(research, scenes);
+  const blocked = needsReview ? "Periksa kembali naskah yang berubah di tab Riset."
+    : reviewRevision !== project.revision
     ? "Proyek atau tarif berubah. Tutup dan tinjau ulang sebelum konfirmasi."
     : pendingDrafts ? "Simpan atau buang semua draf sebelum melanjutkan."
     : (gateModal === "gate_2" || gateModal === "gate_3") && pending
@@ -280,6 +291,11 @@ export function StudioView({
     const manifest = {
       schemaVersion: "drimit-storyboard/1.0",
       simulation: true,
+      research: research && {
+        model: research.model, generatedAt: research.generatedAt, reviewedAt: research.reviewedAt,
+        references: research.sources.map(({ title, url }) => ({ title, url })),
+        claims: research.scenes.map(({ claim, evidence, source }, i) => ({ scene: i + 1, claim, evidence, source })),
+      },
       editorialReviewRequired: true,
       exportedAt: new Date().toISOString(),
       project: {
@@ -384,7 +400,7 @@ export function StudioView({
             </h1>
             {bundle.styleBible && (
               <p className="text-[14px] text-steel">
-                Style Lock: {bundle.styleBible.name} · Format 9:16 (TikTok, Reels, Shorts)
+                {research ? "Naskah Gemini · Visual simulasi" : "Simulasi"} · {bundle.styleBible.name} · Format 9:16 (TikTok, Reels, Shorts)
               </p>
             )}
           </div>
@@ -450,6 +466,9 @@ export function StudioView({
           })}
         </div>
 
+        {needsReview && <p role="alert" className="text-sm font-medium">
+          Naskah berubah setelah pemeriksaan. <button type="button" className="underline" onClick={()=>setWorkspaceTab("research")}>Tinjau kembali sumber</button>
+        </p>}
         {pendingDrafts > 0 && <p role="status" className="text-sm font-medium">
           {pendingDrafts} draf belum tersimpan. Periksa tab Script dan Callout sebelum melanjutkan.
         </p>}
@@ -508,7 +527,13 @@ export function StudioView({
           </div>
 
           {/* TAB 1: RESEARCH */}
-          {workspaceTab === "research" && (
+          <div hidden={workspaceTab !== "research"}>
+            <ResearchPanel projectId={project.id} topic={project.title}
+              revision={project.revision} saved={research} scripts={scenes}
+              canEdit={canResearch && project.currentStage === "gate_1"}
+              editorDirty={pendingDrafts > 0} onSave={onSaveResearch}/>
+          </div>
+          {workspaceTab === "research" && !research && (
             <div className="space-y-5">
               {!knowledgePack ? (
                 <div className="aw-card p-7">
@@ -634,7 +659,7 @@ export function StudioView({
           {/* TAB 2: SCRIPT & DUAL-TTS */}
           {workspaceTab === "script" && (
             <div className="space-y-5">
-              {bundle.topic && bundle.topic.hookOptions.length > 0 && (
+              {!research && bundle.topic && bundle.topic.hookOptions.length > 0 && (
                 <div className="aw-card p-6 space-y-3">
                   <p className="text-[14px] font-semibold text-obsidian">
                     Pilih hook untuk mengganti teks pembuka dan TTS

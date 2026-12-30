@@ -3,11 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node --env-file-if-exists=.env.local server.mjs --dev",
     "build": "next build",
-    "start": "node server.mjs",
+    "start": "node --env-file-if-exists=.env.local server.mjs",
     "lint": "eslint",
-    "test": "node --test tests/studio.test.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^6.0.0",

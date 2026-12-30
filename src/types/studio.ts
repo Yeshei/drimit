@@ -86,6 +86,7 @@ export interface GlossaryItem {
 }
 
 export interface KnowledgePackData {
+  research?: EditorialResearch;
   id: string;
   topicId: string;
   summaryId: string;
@@ -228,3 +229,35 @@ export const CATEGORY_LABELS: Record<TopicCategory, string> = {
   infrastruktur: "Infrastruktur Kota",
   alam: "Fenomena & Alam",
 };
+
+export interface ResearchSource {
+  title: string;
+  url: string;
+  excerpt: string;
+}
+export interface ResearchScene {
+  title: string;
+  claim: string;
+  source: number; // one-based index into the chosen sources
+  evidence: string;
+  displayText: string;
+  ttsText: string;
+  visualPrompt: string;
+  label: string;
+  supported: boolean;
+  reason: string;
+}
+
+export interface ResearchResult {
+  topic: string;
+  model: string;
+  generatedAt: string;
+  sources: ResearchSource[];
+  scenes: ResearchScene[];
+}
+
+export interface EditorialResearch extends ResearchResult {
+  reviewedAt: string;
+  // Original model text is retained alongside the most recent human review.
+  reviewedScripts: Array<{ displayText: string; ttsText: string }>;
+}

@@ -114,7 +114,7 @@ export function QueueView({
               Ringkasan studio
             </span>
             <span className="aw-badge-paper">
-              Simulasi · $0
+              Visual simulasi
             </span>
           </div>
           <div className="grid grid-cols-2 gap-4">
