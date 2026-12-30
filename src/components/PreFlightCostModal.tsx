@@ -91,7 +91,7 @@ export function PreFlightCostModal({
                 ${estimate.projectedUsd.toFixed(2)}
               </p>
               <p className="text-[12px] text-steel mt-1">
-                Tahap ini ${estimate.estimatedLiveUsd.toFixed(2)} · Tagihan $0
+                Tahap ini ${estimate.estimatedLiveUsd.toFixed(2)} · Di luar biaya Gemini
               </p>
             </div>
             <div className="aw-subtle-panel p-4">

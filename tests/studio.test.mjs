@@ -133,3 +133,48 @@ test("Firestore workflow", { skip: !emulator }, async (t) => {
     assert.ok(api.simulatedSpend(changed) > api.simulatedSpend(done));
   });
 });
+
+test(
+  "reviewed research is applied atomically and script edits require new approval",
+  { skip: !emulator },
+  async () => {
+    const { fixture } = await import("./research-fixture.mjs");
+    await api.ensureUserWorkspaceSeeded(uid);
+    const settings = (await getDoc(doc(db, "providerSettings", uid))).data();
+    const styleBibleId = api.buildShowcaseSeed(uid).styleBibles[0].id;
+    const id = await api.launchProjectFirestore({
+      uid,
+      styleBibleId,
+      settings,
+      customTitle: "Siklus air",
+      customCategory: "alam",
+    });
+    const load = async () => ({ id, ...(await getDoc(doc(db, "projects", id))).data() });
+    const base = await load();
+    const approvals = Array(6).fill(true);
+    const bad = fixture();
+    bad.scenes[0].supported = false;
+    await assert.rejects(api.saveResearchFirestore(base, bad, approvals), /bukti/);
+    await assert.rejects(api.saveResearchFirestore(base, fixture(), [true]), /keenam/);
+    assert.equal((await load()).scenesJson, base.scenesJson);
+    await api.saveResearchFirestore(base, fixture(), approvals);
+    await assert.rejects(api.saveResearchFirestore(base, fixture(), approvals), /berubah/);
+    const saved = await load();
+    assert.equal(saved.targetDurationSec, 54);
+    assert.equal(JSON.parse(saved.knowledgePackJson).research.sources.length, 2);
+    assert.equal(JSON.parse(saved.scenesJson)[0].displayText, fixture().scenes[0].displayText);
+    await api.editSceneFirestore(saved, JSON.parse(saved.scenesJson)[0].id, {
+      ttsText: "Perubahan narasi",
+    });
+    const edited = await load();
+    await assert.rejects(
+      api.advanceGateFirestore({ project: edited, gate: "gate_1", settings }),
+      /kembali/,
+    );
+    await api.saveResearchFirestore(edited, null, approvals);
+    const latest = await load();
+    assert.equal(JSON.parse(latest.scenesJson)[0].ttsText, "Perubahan narasi");
+    await api.advanceGateFirestore({ project: latest, gate: "gate_1", settings });
+    assert.equal((await load()).currentStage, "gate_2");
+  },
+);

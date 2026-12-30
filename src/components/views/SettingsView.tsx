@@ -75,10 +75,10 @@ export function SettingsView({
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="aw-card p-7 space-y-4">
-          <span className="aw-badge-paper">Simulasi aktif · $0</span>
-          <h2 className="text-[20px] font-semibold text-obsidian">Mode simulasi</h2>
+          <span className="aw-badge-paper">Visual & ekspor · simulasi</span>
+          <h2 className="text-[20px] font-semibold text-obsidian">Riset dan produksi</h2>
           <p className="text-[14px] text-steel">
-            Integrasi API belum tersedia. Studio membuat storyboard JSON dan ilustrasi SVG tanpa menghasilkan video atau narasi.
+            Gemini dapat diaktifkan di server untuk tab Riset. Permintaan AI ditagih terpisah oleh provider. Produksi video dan narasi masih dalam simulasi.
           </p>
         </div>
 

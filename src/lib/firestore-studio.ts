@@ -28,9 +28,11 @@ import type {
   ExportMetadata,
   KnowledgePackData,
   ProjectStage,
+  ResearchResult,
   SensitivityLevel,
   TopicCategory,
 } from "@/types/studio";
+import { reviewIsCurrent, validateResearch } from "./review";
 import type { PreFlightCostEstimate } from "./pipeline/cost";
 
 export interface FirestoreTopicDoc {
@@ -1099,6 +1101,97 @@ function checkText(project: FirestoreProjectDoc, scenes: StoredScene[], metadata
     id: makeId("comp"), createdAt: new Date().toISOString() });
 }
 
+export function saveResearchFirestore(
+  project: FirestoreProjectDoc,
+  result: ResearchResult | null,
+  approvals: boolean[],
+) {
+  return commitEdit(project, (current, scenes) => {
+    if (
+      current.currentStage !== "gate_1" ||
+      approvals.length !== 6 ||
+      approvals.filter((approved) => approved === true).length !== 6
+    ) {
+      throw new Error("Tinjau keenam scene di Gate 1 terlebih dahulu.");
+    }
+    const old: KnowledgePackData = JSON.parse(current.knowledgePackJson);
+    const draft = result ?? old.research;
+    if (!draft) throw new Error("Draf riset tidak tersedia.");
+    validateResearch(draft, current.title);
+    const now = new Date().toISOString();
+    const beats = ["hook", "context", "mechanism", "mechanism", "climax", "outro"];
+    const next: StoredScene[] = result
+      ? draft.scenes.map((item, i) => ({
+          id: scenes[i]?.id ?? makeId("sc"),
+          sceneOrder: i + 1,
+          beatType: beats[i],
+          title: item.title,
+          displayText: item.displayText,
+          ttsText: item.ttsText,
+          targetDurationMs: i === 0 || i === 5 ? 7000 : 10000,
+          visualPrompt: item.visualPrompt,
+          cameraMotion: i === 5 ? "pull_out" : i % 2 ? "pan_cutaway" : "push_in",
+          motionMode: i % 2 ? "still_25d" : "i2v",
+          sfxCuePrompt: "",
+          callouts: [
+            {
+              id: makeId("pin"),
+              label: item.label,
+              x: 50,
+              y: 40,
+              anchor: "top-right",
+              appearAtMs: 800,
+            },
+          ],
+          approvalStatus: "pending",
+          activeKeyframeVersionId: null,
+          keyframeVersions: scenes[i]?.keyframeVersions ?? [],
+        }))
+      : scenes;
+    if (next.length !== 6) conflict();
+    const pack: KnowledgePackData = {
+      id: old.id,
+      topicId: current.topicId,
+      version: old.version + 1,
+      summaryId: draft.scenes[0].claim,
+      components: [],
+      glossary: [],
+      scaleAnalogies: [],
+      mechanismSteps: draft.scenes.map((s, i) => ({
+        step: i + 1,
+        title: s.title,
+        explanation: s.claim,
+      })),
+      verifiedFacts: [],
+      sources: draft.sources.map((s) => s.url),
+      research: {
+        ...draft,
+        reviewedAt: now,
+        reviewedScripts: next.map(({ displayText, ttsText }) => ({ displayText, ttsText })),
+      },
+    };
+    const knowledgePackJson = JSON.stringify(pack);
+    if (knowledgePackJson.length > 30000)
+      throw new Error("Ringkas kutipan sumber sebelum menyimpan.");
+    if (!result) return { knowledgePackJson };
+    const selectedHook = next[0].displayText;
+    const meta: ExportMetadata = JSON.parse(current.exportMetadataJson);
+    meta.tiktokCaption = meta.reelsCaption = selectedHook;
+    meta.shortsTitle = current.title.slice(0, 90);
+    meta.shortsDescription = next.map((s) => s.displayText).join(" ");
+    const badge = JSON.parse(current.complianceJson).requiresEduDisclaimer;
+    return {
+      ...reopen(current, "gate_1"),
+      knowledgePackJson,
+      selectedHook,
+      targetDurationSec: next.reduce((total, s) => total + s.targetDurationMs, 0) / 1000,
+      scenesJson: JSON.stringify(next),
+      exportMetadataJson: JSON.stringify(meta),
+      complianceJson: checkText(current, next, meta, badge),
+    };
+  });
+}
+
 export function editSceneFirestore(base: FirestoreProjectDoc, sceneId: string, patch: Partial<StoredScene>) {
   return commitEdit(base, (current, scenes) => {
     const sc = scenes.find(s => s.id === sceneId)!;
@@ -1175,6 +1268,10 @@ export function advanceGateFirestore({ project, gate, settings }: {
 }) {
   return commitEdit(project, (current, scenes, latest) => {
     if (current.currentStage !== gate || !scenes.length || settings?.updatedAt !== latest?.updatedAt) conflict();
+    const pack: KnowledgePackData = JSON.parse(current.knowledgePackJson);
+    if (pack.research && !reviewIsCurrent(pack.research, scenes)) {
+      throw new Error("Periksa kembali naskah yang berubah di tab Riset.");
+    }
     const action = gate === "gate_1" ? "gate_1_to_keyframes" : gate === "gate_2" ? "gate_2_to_production" : "gate_3_to_export";
     const cost = calculatePreFlightCostClient(scenes, latest, action, simulatedSpend(current));
     if (gate === "gate_1") {
@@ -1320,7 +1417,7 @@ export function hydrateProjectAssets(project: FirestoreProjectDoc) {
       versions.find((v) => v.id === sc.activeKeyframeVersionId) || versions[0];
     return {
       ...sc,
-      keyframeUrl: activeVer?.publicUrl || null,
+      keyframeUrl: sc.activeKeyframeVersionId ? activeVer?.publicUrl ?? null : null,
       keyframeVersions: versions,
     };
   });

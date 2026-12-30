@@ -114,7 +114,7 @@ export function NewTopicModal({
               className="aw-input w-full min-h-[46px] px-4 py-2.5 placeholder:text-fog"
             />
             <p className="text-[12px] text-steel mt-2">
-              Simulasi menggunakan template. Tinjau naskah dan periksa sumber sebelum melanjutkan.
+              Mulai dengan template gratis. Tambahkan sumber di tab Riset untuk menyusun naskah dengan Gemini.
             </p>
           </div>
 
@@ -196,8 +196,8 @@ export function NewTopicModal({
               className="aw-btn-primary min-h-[44px] px-6"
             >
               {submitting
-                ? "Menjalankan Riset & Script..."
-                : "Buat draf simulasi"}
+                ? "Membuat draf…"
+                : "Buat draf"}
             </button>
           </div>
         </form>
