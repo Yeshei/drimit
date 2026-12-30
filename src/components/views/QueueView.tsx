@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import React, { useMemo, useState } from "react";
 import {
   AGENT_ROSTER,
@@ -38,7 +40,6 @@ export interface QueueTopicItem {
 interface QueueViewProps {
   projects: QueueProjectItem[];
   topics: QueueTopicItem[];
-  isMockMode: boolean;
   scouting: boolean;
   launchingTopicId: string | null;
   onRunScout: () => Promise<void>;
@@ -50,7 +51,6 @@ interface QueueViewProps {
 export function QueueView({
   projects,
   topics,
-  isMockMode,
   scouting,
   launchingTopicId,
   onRunScout,
@@ -83,7 +83,7 @@ export function QueueView({
           </h1>
 
           <p className="text-[16px] leading-[1.55] text-steel max-w-2xl">
-            Satu riset mekanis terstruktur diolah oleh 6 AI agent dengan 3 titik approval untuk menghasilkan video 3D cutaway vertikal yang akurat, hemat kredit, dan siap tayang.
+            Susun naskah, tinjau ilustrasi, dan unduh storyboard 9:16 melalui tiga tahap persetujuan. Semua materi contoh perlu pemeriksaan fakta.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -107,14 +107,14 @@ export function QueueView({
           </div>
         </div>
 
-        {/* Clean Awesomic Stats Block (Real SQLite counts) */}
+        {/* Clean Awesomic Stats Block (Firestore counts) */}
         <div className="lg:col-span-4 aw-card p-7 space-y-5">
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-medium text-steel">
               Ringkasan studio
             </span>
             <span className="aw-badge-paper">
-              {isMockMode ? "Dry-Run $0" : "Live API"}
+              Simulasi · $0
             </span>
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -122,7 +122,7 @@ export function QueueView({
               <p className="text-[40px] font-semibold leading-[1.1] text-obsidian tabular-nums-strict">
                 {projects.length}
               </p>
-              <p className="text-[13px] text-steel mt-1">Proyek aktif</p>
+              <p className="text-[13px] text-steel mt-1">Total proyek</p>
             </div>
             <div>
               <p className="text-[40px] font-semibold leading-[1.1] text-obsidian tabular-nums-strict">
@@ -132,9 +132,7 @@ export function QueueView({
             </div>
           </div>
           <p className="text-[13px] text-steel pt-3 border-t border-cloud">
-            {isMockMode
-              ? "Mode Dry-Run aktif: seluruh alur Gate 1 sampai Export Pack dapat diuji gratis."
-              : "Mode Live API aktif sesuai konfigurasi BYOK di halaman Settings."}
+            Unduhan berupa JSON dan SVG. Video dan narasi AI belum tersedia.
           </p>
         </div>
       </section>
@@ -161,7 +159,7 @@ export function QueueView({
               Belum ada proyek di antrean
             </p>
             <p className="text-[14px] text-steel mt-2 max-w-md mx-auto">
-              Pilih topik dari Bank Topik di bawah atau buat topik baru untuk menjalankan Agent 2 & Agent 3.
+              Pilih topik di bawah atau buat topik untuk memulai simulasi.
             </p>
             <button
               type="button"
@@ -184,7 +182,7 @@ export function QueueView({
                     {/* Flush Top Visual Preview Band (Category Card pattern in DESIGN_(3).md) */}
                     <div className="h-[176px] bg-subtle border-b border-cloud px-6 py-4 flex items-center justify-between gap-4">
                       {proj.anchorUrl ? (
-                        <img
+                        <Image unoptimized
                           src={proj.anchorUrl}
                           alt={`Master anchor ${proj.title}`}
                           width={82}
@@ -297,7 +295,7 @@ export function QueueView({
               Agent 1 · Topic Scout Bank
             </p>
             <h2 className="text-[32px] sm:text-[38px] font-semibold leading-[1.2] text-obsidian mt-1">
-              Bank topik siap produksi
+              Bank topik
             </h2>
           </div>
 
@@ -389,8 +387,8 @@ export function QueueView({
                     className="aw-btn-neutral w-full min-h-[44px] px-4"
                   >
                     {isLaunching
-                      ? "Menjalankan Riset & Script..."
-                      : "Mulai produksi 9:16"}
+                      ? "Membuat draf..."
+                      : topic.status === "idea" ? "Buat draf 9:16" : "Buka proyek"}
                   </button>
                 </div>
               );

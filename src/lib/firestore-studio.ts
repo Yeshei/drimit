@@ -3,7 +3,7 @@
 import {
   collection,
   doc,
-  getDoc,
+  runTransaction,
   getDocs,
   query,
   setDoc,
@@ -28,6 +28,7 @@ import type {
   ExportMetadata,
   KnowledgePackData,
   ProjectStage,
+  SensitivityLevel,
   TopicCategory,
 } from "@/types/studio";
 import type { PreFlightCostEstimate } from "./pipeline/cost";
@@ -78,6 +79,7 @@ export interface StoredJobLog {
   status: string;
   progressPct: number;
   costUsd: number;
+  simulatedTotalUsd?: number;
   errorMessage: string | null;
   createdAt: string;
 }
@@ -196,12 +198,12 @@ export function buildShowcaseSeed(ownerId: string): {
   providerSettings: FirestoreProviderSettingsDoc;
 } {
   const now = new Date().toISOString();
-  const defaultStyleId = `style-clay-${ownerId.slice(0, 6)}`;
-  const altStyleId = `style-cad-${ownerId.slice(0, 6)}`;
-  const topicTbmId = `topic-tbm-${ownerId.slice(0, 6)}`;
-  const topicFirearmId = `topic-gun-${ownerId.slice(0, 6)}`;
-  const topicBuildingId = `topic-tmd-${ownerId.slice(0, 6)}`;
-  const projTbmId = `proj-tbm-${ownerId.slice(0, 6)}`;
+  const defaultStyleId = `style-clay-${ownerId}`;
+  const altStyleId = `style-cad-${ownerId}`;
+  const topicTbmId = `topic-tbm-${ownerId}`;
+  const topicFirearmId = `topic-gun-${ownerId}`;
+  const topicBuildingId = `topic-tmd-${ownerId}`;
+  const projTbmId = `proj-tbm-${ownerId}`;
 
   const styleBibles: FirestoreStyleBibleDoc[] = [
     {
@@ -299,7 +301,7 @@ export function buildShowcaseSeed(ownerId: string): {
   ];
 
   const tbmKp: KnowledgePackData = {
-    id: `kp-tbm-${ownerId.slice(0, 6)}`,
+    id: `kp-tbm-${ownerId}`,
     topicId: topicTbmId,
     summaryId:
       "Tunnel Boring Machine (TBM) menggali terowongan dan gorong-gorong raksasa menggunakan kepala bor berputar (cutterhead) bertekanan seimbang, mengangkut tanah lewat screw conveyor, lalu langsung memasang cincin beton pracetak di belakangnya sehingga tanah di permukaan kota tidak ambles.",
@@ -638,7 +640,7 @@ export function buildShowcaseSeed(ownerId: string): {
   ];
 
   const tbmCompliance: ComplianceReportData = {
-    id: `comp-tbm-${ownerId.slice(0, 6)}`,
+    id: `comp-tbm-${ownerId}`,
     projectId: projTbmId,
     overallRisk: "safe",
     platformScores: [
@@ -742,7 +744,7 @@ export function buildShowcaseSeed(ownerId: string): {
       targetDurationSec: 52,
       currentStage: "gate_2",
       bgmTrack: "mechanical-pulse-110bpm",
-      estimatedCostUsd: 1.04,
+      estimatedCostUsd: 0,
       actualCostUsd: 0,
       hasMasterAnchor: true,
       hasVoiceover: false,
@@ -773,115 +775,60 @@ export function buildShowcaseSeed(ownerId: string): {
 export async function ensureUserWorkspaceSeeded(uid: string): Promise<void> {
   const settingsRef = doc(db, "providerSettings", uid);
   try {
-    const existing = await getDoc(settingsRef);
-    if (existing.exists()) return;
-
-    const seed = buildShowcaseSeed(uid);
-    const batch = writeBatch(db);
-    batch.set(settingsRef, seed.providerSettings);
-    for (const sb of seed.styleBibles) {
-      const { id, ...rest } = sb;
-      batch.set(doc(db, "styleBibles", id), rest);
-    }
-    for (const t of seed.topics) {
-      const { id, ...rest } = t;
-      batch.set(doc(db, "topics", id), rest);
-    }
-    for (const p of seed.projects) {
-      const { id, ...rest } = p;
-      batch.set(doc(db, "projects", id), rest);
-    }
-    await batch.commit();
+    await runTransaction(db, async (tx) => {
+      if ((await tx.get(settingsRef)).exists()) return;
+      const seed = buildShowcaseSeed(uid);
+      tx.set(settingsRef, seed.providerSettings);
+      for (const name of ["styleBibles", "topics", "projects"] as const) {
+        for (const { id, ...body } of seed[name]) tx.set(doc(db, name, id), body);
+      }
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `providerSettings/${uid}`);
   }
 }
 
+// Keep the cumulative estimate with the newest job, even after log rotation.
+// Older builds recorded simulated charges as actualCostUsd.
+export function simulatedSpend(project: FirestoreProjectDoc) {
+  const jobs: StoredJobLog[] = JSON.parse(project.jobsJson);
+  return jobs[0]?.simulatedTotalUsd ?? project.actualCostUsd;
+}
+
 export function calculatePreFlightCostClient(
   scenes: StoredScene[],
   settings: FirestoreProviderSettingsDoc | null,
-  stageAction: PreFlightCostEstimate["stageAction"]
+  stageAction: PreFlightCostEstimate["stageAction"],
+  spent = 0
 ): PreFlightCostEstimate {
-  const providers: ProviderEntry[] = settings
-    ? JSON.parse(settings.providersJson || "[]")
-    : DEFAULT_PROVIDERS;
-  const map = new Map(providers.map((p) => [p.capability, p.unitCostUsd]));
-  const isMockMode = settings ? settings.isMockMode : true;
-  const hardBudgetCapUsd = settings ? settings.hardBudgetCapUsd : 5.0;
+  const prices: ProviderEntry[] = JSON.parse(settings?.providersJson || "[]");
   const breakdown: PreFlightCostEstimate["breakdown"] = [];
-
-  if (stageAction === "gate_1_to_keyframes") {
-    const imgUnit = map.get("image") ?? 0.04;
-    breakdown.push(
-      {
-        label: "Master Style Anchor 3D Cutaway",
-        quantity: 1,
-        unitCostUsd: imgUnit,
-        subtotalLiveUsd: Number(imgUnit.toFixed(3)),
-      },
-      {
-        label: "Keyframe 3D Cutaway per Scene",
-        quantity: scenes.length,
-        unitCostUsd: imgUnit,
-        subtotalLiveUsd: Number((scenes.length * imgUnit).toFixed(3)),
-      }
-    );
-  } else if (stageAction === "gate_2_to_production") {
-    const videoUnit = map.get("video") ?? 0.28;
-    const ttsUnit = map.get("tts") ?? 0.08;
-    const sfxUnit = map.get("sfx") ?? 0.02;
-    const i2vCount = scenes.filter((s) => s.motionMode === "i2v").length;
-    const stillCount = scenes.filter((s) => s.motionMode === "still_25d").length;
-    const sfxCount = scenes.filter((s) => s.sfxCuePrompt.trim().length > 0).length;
-
-    breakdown.push(
-      {
-        label: "Klip AI Image-to-Video (Hero Scene)",
-        quantity: i2vCount,
-        unitCostUsd: videoUnit,
-        subtotalLiveUsd: Number((i2vCount * videoUnit).toFixed(3)),
-      },
-      {
-        label: "Animasi 2.5D Remotion (Detail Scene)",
-        quantity: stillCount,
-        unitCostUsd: 0,
-        subtotalLiveUsd: 0,
-      },
-      {
-        label: "Master Voiceover Indonesia + Word Sync",
-        quantity: 1,
-        unitCostUsd: ttsUnit,
-        subtotalLiveUsd: Number(ttsUnit.toFixed(3)),
-      },
-      {
-        label: "SFX Mekanikal per Scene",
-        quantity: sfxCount,
-        unitCostUsd: sfxUnit,
-        subtotalLiveUsd: Number((sfxCount * sfxUnit).toFixed(3)),
-      }
-    );
-  } else {
-    breakdown.push({
-      label: "Render Export Pack 1080x1920 + Cover",
-      quantity: 1,
-      unitCostUsd: 0,
-      subtotalLiveUsd: 0,
-    });
+  function add(capability: ProviderEntry["capability"], label: string, quantity: number) {
+    const price = prices.find(p => p.capability === capability) ??
+      DEFAULT_PROVIDERS.find(p => p.capability === capability)!;
+    const unitCostUsd = price.unitCostUsd;
+    if (!Number.isFinite(unitCostUsd) || unitCostUsd < 0) throw new Error("Tarif simulasi tidak valid.");
+    breakdown.push({ label, quantity, unitCostUsd, subtotalLiveUsd: Number((quantity * unitCostUsd).toFixed(3)) });
   }
-
-  const estimatedLiveUsd = Number(
-    breakdown.reduce((acc, item) => acc + item.subtotalLiveUsd, 0).toFixed(3)
-  );
-  const actualChargedUsd = isMockMode ? 0 : estimatedLiveUsd;
-
+  if (stageAction === "gate_1_to_keyframes") {
+    if (!scenes.some(s => s.keyframeVersions.length)) add("llm", "Riset dan naskah", 1);
+    add("image", "Anchor dan keyframe", scenes.length + 1);
+  } else if (stageAction === "gate_2_to_production") {
+    const clips = scenes.reduce((sum, s) => sum + (s.motionMode === "i2v" ? Math.ceil(s.targetDurationMs / 5000) : 0), 0);
+    const duration = scenes.reduce((sum, s) => sum + s.targetDurationMs, 0);
+    add("video", "Klip I2V per 5 detik", clips);
+    add("tts", "Narasi per 60 detik", Math.ceil(duration / 60000));
+    add("sfx", "Efek suara", scenes.filter(s => s.sfxCuePrompt.trim()).length);
+  } else if (stageAction === "regenerate") {
+    add("image", "Regenerasi keyframe", 1);
+  }
+  const estimatedLiveUsd = Number(breakdown.reduce((sum, item) => sum + item.subtotalLiveUsd, 0).toFixed(3));
+  const projectedUsd = Number((spent + estimatedLiveUsd).toFixed(3));
+  const hardBudgetCapUsd = settings?.hardBudgetCapUsd ?? 5;
   return {
-    isMockMode,
-    stageAction,
-    estimatedLiveUsd,
-    actualChargedUsd,
-    hardBudgetCapUsd,
-    exceedsCap: !isMockMode && actualChargedUsd > hardBudgetCapUsd,
-    breakdown,
+    stageAction, breakdown, hardBudgetCapUsd, estimatedLiveUsd, projectedUsd,
+    isMockMode: true, actualChargedUsd: 0,
+    exceedsCap: estimatedLiveUsd > 0 && projectedUsd > hardBudgetCapUsd,
   };
 }
 
@@ -923,6 +870,7 @@ export async function launchProjectFirestore(params: {
 }): Promise<string> {
   const now = new Date().toISOString();
   let topic = params.topic;
+  const batch = writeBatch(db);
 
   if (!topic) {
     const rawTitle = (params.customTitle || "").trim();
@@ -947,17 +895,9 @@ export async function launchProjectFirestore(params: {
       createdAt: now,
     };
     const { id, ...topicBody } = topic;
-    try {
-      await setDoc(doc(db, "topics", id), topicBody);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `topics/${id}`);
-    }
+    batch.set(doc(db, "topics", id), topicBody);
   } else {
-    try {
-      await updateDoc(doc(db, "topics", topic.id), { status: "in_production" });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `topics/${topic.id}`);
-    }
+    if (topic.ownerId !== params.uid) throw new Error("Topik tidak tersedia.");
   }
 
   const builtKp = mockBuildKnowledgePack({
@@ -1015,14 +955,7 @@ export async function launchProjectFirestore(params: {
     category: topic.category,
     requiresDisclaimer: compliance.requiresEduDisclaimer,
   });
-  const totalSec = Math.round(
-    scenes.reduce((acc, s) => acc + s.targetDurationMs, 0) / 1000
-  );
-  const est = calculatePreFlightCostClient(
-    scenes,
-    params.settings,
-    "gate_2_to_production"
-  );
+  const totalSec = scenes.reduce((acc, s) => acc + s.targetDurationMs, 0) / 1000;
 
   const kpDoc: KnowledgePackData = {
     id: makeId("kp"),
@@ -1066,7 +999,7 @@ export async function launchProjectFirestore(params: {
     targetDurationSec: totalSec,
     currentStage: "gate_1",
     bgmTrack: "mechanical-pulse-110bpm",
-    estimatedCostUsd: est.estimatedLiveUsd,
+    estimatedCostUsd: 0,
     actualCostUsd: 0,
     hasMasterAnchor: false,
     hasVoiceover: false,
@@ -1082,240 +1015,198 @@ export async function launchProjectFirestore(params: {
   };
 
   try {
-    await setDoc(doc(db, "projects", projectId), payload);
+    const projectRef = doc(db, "projects", projectId);
+    if (params.topic) {
+      const topicRef = doc(db, "topics", topic.id);
+      await runTransaction(db, async tx => {
+        const latest = await tx.get(topicRef);
+        if (latest.data()?.status !== "idea") throw new Error("Topik sudah digunakan.");
+        tx.update(topicRef, { status: "in_production" });
+        tx.set(projectRef, payload);
+      });
+    } else {
+      batch.set(projectRef, payload);
+      await batch.commit();
+    }
     return projectId;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `projects/${projectId}`);
   }
 }
 
-export async function updateProjectDocFirestore(
-  projectId: string,
-  updates: Partial<Omit<FirestoreProjectDoc, "id" | "ownerId" | "createdAt">>
-) {
-  try {
-    await updateDoc(doc(db, "projects", projectId), {
-      ...updates,
-      updatedAt: new Date().toISOString(),
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, `projects/${projectId}`);
-  }
+type Changes = Partial<Omit<FirestoreProjectDoc, "id" | "ownerId" | "createdAt" | "topicId">>;
+type Gate = "gate_1" | "gate_2" | "gate_3";
+
+function conflict(): never {
+  throw new Error("Versi proyek sudah berubah. Periksa perubahan terbaru sebelum mencoba lagi.");
 }
 
-export async function advanceGateFirestore(params: {
-  project: FirestoreProjectDoc;
-  gate: "gate_1" | "gate_2" | "gate_3";
-  settings: FirestoreProviderSettingsDoc | null;
-}) {
-  const { project, gate, settings } = params;
-  const now = new Date().toISOString();
-  const scenes: StoredScene[] = JSON.parse(project.scenesJson || "[]");
-  const jobs: StoredJobLog[] = JSON.parse(project.jobsJson || "[]");
+// Read the latest snapshot on each retry. Independent scene edits can merge,
+// but approvals, regeneration and project-level edits must match the reviewed revision.
+async function commitEdit(
+  base: FirestoreProjectDoc,
+  change: (current: FirestoreProjectDoc, scenes: StoredScene[], settings: FirestoreProviderSettingsDoc | null) => Changes,
+  options: { sceneId?: string; costed?: boolean } = {}
+) {
+  const ref = doc(db, "projects", base.id);
+  await runTransaction(db, async tx => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists()) throw new Error("Proyek tidak ditemukan.");
+    const current = { ...snapshot.data(), id: base.id } as FirestoreProjectDoc;
+    const scenes: StoredScene[] = JSON.parse(current.scenesJson);
+    if (options.sceneId) {
+      const find = (items: StoredScene[]) => items.find(s => s.id === options.sceneId);
+      if (!find(scenes) || JSON.stringify(find(scenes)) !== JSON.stringify(find(JSON.parse(base.scenesJson)))) conflict();
+    } else if (current.updatedAt !== base.updatedAt) conflict();
 
-  if (gate === "gate_1") {
-    const cost = calculatePreFlightCostClient(
-      scenes,
-      settings,
-      "gate_1_to_keyframes"
-    );
-    if (cost.exceedsCap) {
-      throw new Error(
-        `Estimasi biaya ($${cost.actualChargedUsd}) melewati Hard Budget Cap ($${cost.hardBudgetCapUsd}).`
-      );
+    const settings = options.costed
+      ? (await tx.get(doc(db, "providerSettings", current.ownerId))).data() as FirestoreProviderSettingsDoc | undefined
+      : null;
+    if (options.costed && !settings) throw new Error("Pengaturan biaya belum tersedia.");
+    const patch = change(current, scenes, settings ?? null);
+    if (!Object.keys(patch).length) return;
+    if (patch.scenesJson && patch.scenesJson.length > 60000) {
+      throw new Error("Batas data scene tercapai. Perubahan belum tersimpan.");
     }
-
-    const updatedScenes: StoredScene[] = scenes.map((sc, idx) => {
-      const nextNum = sc.keyframeVersions.length + 1;
-      const newVerId = makeId("kf");
-      return {
-        ...sc,
-        activeKeyframeVersionId: newVerId,
-        keyframeVersions: [
-          {
-            id: newVerId,
-            versionNum: nextNum,
-            variantSeed: sc.sceneOrder * 11 + nextNum * 5,
-            accentHex: "#ff5a00",
-            secondaryHex: idx % 2 === 0 ? "#52525b" : "#3f3f46",
-            createdAt: now,
-          },
-          ...sc.keyframeVersions,
-        ],
-      };
-    });
-
-    jobs.unshift({
-      id: makeId("job"),
-      agentRole: "cutaway_director",
-      jobType: "generate_keyframes",
-      status: "succeeded",
-      progressPct: 100,
-      costUsd: cost.actualChargedUsd,
-      errorMessage: null,
-      createdAt: now,
-    });
-
-    await updateProjectDocFirestore(project.id, {
-      currentStage: "gate_2",
-      hasMasterAnchor: true,
-      scenesJson: JSON.stringify(updatedScenes),
-      jobsJson: JSON.stringify(jobs.slice(0, 25)),
-      actualCostUsd: Number(
-        (project.actualCostUsd + cost.actualChargedUsd).toFixed(3)
-      ),
-    });
-    return;
-  }
-
-  if (gate === "gate_2") {
-    const cost = calculatePreFlightCostClient(
-      scenes,
-      settings,
-      "gate_2_to_production"
-    );
-    if (cost.exceedsCap) {
-      throw new Error(
-        `Estimasi produksi ($${cost.actualChargedUsd}) melewati Hard Budget Cap ($${cost.hardBudgetCapUsd}).`
-      );
+    const updatedAt = new Date(Math.max(Date.now(), Date.parse(current.updatedAt) + 1)).toISOString();
+    tx.update(ref, { ...patch, updatedAt });
+    if (patch.currentStage && patch.currentStage !== current.currentStage) {
+      tx.update(doc(db, "topics", current.topicId), {
+        status: patch.currentStage === "done" ? "completed" : "in_production",
+      });
     }
-
-    const approvedScenes = scenes.map((s) => ({
-      ...s,
-      approvalStatus: "approved",
-    }));
-
-    const allScript = approvedScenes.map((s) => s.displayText).join(" ");
-    const audit = mockRunComplianceAudit({
-      projectId: project.id,
-      title: project.title,
-      category: project.category,
-      sensitivityLevel: project.sensitivityLevel as
-        | "standard"
-        | "cautious"
-        | "high_scrutiny",
-      allScriptText: allScript,
-    });
-    const compliance: ComplianceReportData = {
-      ...audit,
-      id: makeId("comp"),
-      createdAt: now,
-    };
-
-    jobs.unshift(
-      {
-        id: makeId("job"),
-        agentRole: "assembler_qa",
-        jobType: "assemble_and_audit",
-        status: "succeeded",
-        progressPct: 100,
-        costUsd: cost.actualChargedUsd,
-        errorMessage: null,
-        createdAt: now,
-      },
-      {
-        id: makeId("job"),
-        agentRole: "audio_engineer",
-        jobType: "generate_voiceover_and_sync",
-        status: "succeeded",
-        progressPct: 100,
-        costUsd: 0,
-        errorMessage: null,
-        createdAt: now,
-      },
-      {
-        id: makeId("job"),
-        agentRole: "cutaway_director",
-        jobType: "generate_motion_clips",
-        status: "succeeded",
-        progressPct: 100,
-        costUsd: 0,
-        errorMessage: null,
-        createdAt: now,
-      }
-    );
-
-    await updateProjectDocFirestore(project.id, {
-      currentStage: "gate_3",
-      hasVoiceover: true,
-      hasCover: true,
-      scenesJson: JSON.stringify(approvedScenes),
-      complianceJson: JSON.stringify(compliance),
-      jobsJson: JSON.stringify(jobs.slice(0, 25)),
-      actualCostUsd: Number(
-        (project.actualCostUsd + cost.actualChargedUsd).toFixed(3)
-      ),
-    });
-    return;
-  }
-
-  // Gate 3 -> Finalize Export Pack
-  jobs.unshift({
-    id: makeId("job"),
-    agentRole: "assembler_qa",
-    jobType: "render_export_pack",
-    status: "succeeded",
-    progressPct: 100,
-    costUsd: 0,
-    errorMessage: null,
-    createdAt: now,
-  });
-
-  await updateProjectDocFirestore(project.id, {
-    currentStage: "done",
-    hasFinalExport: true,
-    jobsJson: JSON.stringify(jobs.slice(0, 25)),
   });
 }
 
-export async function regenerateSceneFirestore(
-  project: FirestoreProjectDoc,
-  sceneId: string,
-  revisedPrompt?: string
-) {
-  const now = new Date().toISOString();
-  const scenes: StoredScene[] = JSON.parse(project.scenesJson || "[]");
-  const jobs: StoredJobLog[] = JSON.parse(project.jobsJson || "[]");
+function reopen(project: FirestoreProjectDoc, stage: Gate): Changes {
+  const current = project.currentStage;
+  const target = current === "gate_1" || stage === "gate_1" ? "gate_1"
+    : current === "gate_2" || stage === "gate_2" ? "gate_2" : "gate_3";
+  return {
+    currentStage: target, hasFinalExport: false,
+    ...(target !== "gate_3" && { hasVoiceover: false, hasCover: false }),
+    ...(target === "gate_1" && { hasMasterAnchor: false }),
+  };
+}
 
-  const updatedScenes = scenes.map((sc) => {
-    if (sc.id !== sceneId) return sc;
-    const nextNum = sc.keyframeVersions.length + 1;
-    const newId = makeId("kf");
-    const accents = ["#ff5a00", "#18181b", "#52525b"];
+function checkText(project: FirestoreProjectDoc, scenes: StoredScene[], metadata: ExportMetadata, badge = false) {
+  const audit = mockRunComplianceAudit({
+    projectId: project.id, title: project.title, category: project.category,
+    sensitivityLevel: project.sensitivityLevel as SensitivityLevel,
+    allScriptText: [...scenes.flatMap(s => [s.displayText, s.ttsText]), ...Object.values(metadata)].join(" "),
+  });
+  return JSON.stringify({ ...audit, requiresEduDisclaimer: audit.requiresEduDisclaimer || badge,
+    id: makeId("comp"), createdAt: new Date().toISOString() });
+}
+
+export function editSceneFirestore(base: FirestoreProjectDoc, sceneId: string, patch: Partial<StoredScene>) {
+  return commitEdit(base, (current, scenes) => {
+    const sc = scenes.find(s => s.id === sceneId)!;
+    const changed = Object.keys(patch).filter(k => JSON.stringify(sc[k as keyof StoredScene]) !== JSON.stringify(patch[k as keyof StoredScene]));
+    if (!changed.length) return {};
+    const script = changed.some(k => ["displayText", "ttsText", "visualPrompt", "targetDurationMs"].includes(k));
+    const visual = changed.some(k => ["motionMode", "activeKeyframeVersionId"].includes(k));
+    if (patch.approvalStatus === "approved" && (current.currentStage !== "gate_2" || !sc.activeKeyframeVersionId)) {
+      throw new Error("Setujui keyframe di Gate 2.");
+    }
+    Object.assign(sc, patch);
+    if (!Number.isInteger(sc.targetDurationMs) || sc.targetDurationMs < 3000 || sc.targetDurationMs > 15000) {
+      throw new Error("Durasi scene harus 3–15 detik.");
+    }
+    if (script || visual) sc.approvalStatus = "pending";
+    const badge = JSON.parse(current.complianceJson).requiresEduDisclaimer;
     return {
-      ...sc,
-      visualPrompt: revisedPrompt?.trim() || sc.visualPrompt,
-      approvalStatus: "pending",
-      activeKeyframeVersionId: newId,
-      keyframeVersions: [
-        {
-          id: newId,
-          versionNum: nextNum,
-          variantSeed: sc.sceneOrder * 17 + nextNum * 19,
-          accentHex: accents[nextNum % accents.length],
-          secondaryHex: "#71717a",
-          createdAt: now,
-        },
-        ...sc.keyframeVersions,
-      ],
+      ...reopen(current, script ? "gate_1" : visual || patch.approvalStatus ? "gate_2" : "gate_3"),
+      scenesJson: JSON.stringify(scenes),
+      targetDurationSec: scenes.reduce((sum, s) => sum + s.targetDurationMs, 0) / 1000,
+      complianceJson: checkText(current, scenes, JSON.parse(current.exportMetadataJson), badge),
+    };
+  }, { sceneId });
+}
+
+export function editProjectFirestore(base: FirestoreProjectDoc, patch: {
+  selectedHook?: string; exportMetadata?: ExportMetadata; requiresEduDisclaimer?: boolean;
+}) {
+  return commitEdit(base, (current, scenes) => {
+    const meta: ExportMetadata = patch.exportMetadata ?? JSON.parse(current.exportMetadataJson);
+    const hook = patch.selectedHook;
+    const changedHook = !!hook && hook !== current.selectedHook;
+    if (changedHook) {
+      const first = scenes[0];
+      first.displayText = first.ttsText = hook;
+      first.approvalStatus = "pending";
+      for (const key of ["tiktokCaption", "reelsCaption"] as const) {
+        if (meta[key].startsWith(current.selectedHook)) meta[key] = hook + meta[key].slice(current.selectedHook.length);
+      }
+    }
+    const badge = patch.requiresEduDisclaimer ?? JSON.parse(current.complianceJson).requiresEduDisclaimer;
+    return {
+      ...reopen(current, changedHook ? "gate_1" : "gate_3"),
+      ...(changedHook && { selectedHook: hook, scenesJson: JSON.stringify(scenes) }),
+      exportMetadataJson: JSON.stringify(meta), complianceJson: checkText(current, scenes, meta, badge),
     };
   });
+}
 
+function newFrame(sc: StoredScene) {
+  const versionNum = sc.keyframeVersions.length + 1;
+  const id = makeId("kf");
+  sc.keyframeVersions.unshift({
+    id, versionNum, variantSeed: sc.sceneOrder * 17 + versionNum * 19,
+    accentHex: ["#52525b", "#ff5a00", "#18181b"][versionNum % 3],
+    secondaryHex: "#71717a", createdAt: new Date().toISOString(),
+  });
+  sc.activeKeyframeVersionId = id;
+  sc.approvalStatus = "pending";
+}
+
+function recordStep(project: FirestoreProjectDoc, cost: PreFlightCostEstimate, jobType: string, agentRole: string): Changes {
+  if (cost.exceedsCap) throw new Error("Total simulasi melebihi batas proyek. Periksa tarif atau batas di Settings.");
+  const jobs: StoredJobLog[] = JSON.parse(project.jobsJson);
   jobs.unshift({
-    id: makeId("job"),
-    agentRole: "cutaway_director",
-    jobType: "regenerate_scene_keyframe",
-    status: "succeeded",
-    progressPct: 100,
-    costUsd: 0,
-    errorMessage: null,
-    createdAt: now,
+    id: makeId("job"), agentRole, jobType, status: "succeeded", progressPct: 100,
+    costUsd: 0, simulatedTotalUsd: cost.projectedUsd, errorMessage: null, createdAt: new Date().toISOString(),
   });
+  return { estimatedCostUsd: cost.projectedUsd, actualCostUsd: 0, jobsJson: JSON.stringify(jobs.slice(0, 25)) };
+}
 
-  await updateProjectDocFirestore(project.id, {
-    scenesJson: JSON.stringify(updatedScenes),
-    jobsJson: JSON.stringify(jobs.slice(0, 25)),
-  });
+export function advanceGateFirestore({ project, gate, settings }: {
+  project: FirestoreProjectDoc; gate: Gate; settings: FirestoreProviderSettingsDoc | null;
+}) {
+  return commitEdit(project, (current, scenes, latest) => {
+    if (current.currentStage !== gate || !scenes.length || settings?.updatedAt !== latest?.updatedAt) conflict();
+    const action = gate === "gate_1" ? "gate_1_to_keyframes" : gate === "gate_2" ? "gate_2_to_production" : "gate_3_to_export";
+    const cost = calculatePreFlightCostClient(scenes, latest, action, simulatedSpend(current));
+    if (gate === "gate_1") {
+      const log = recordStep(current, cost, "simulate_keyframes", "cutaway_director");
+      scenes.forEach(newFrame);
+      return { ...log, currentStage: "gate_2", hasMasterAnchor: true, hasFinalExport: false,
+        hasVoiceover: false, hasCover: false, scenesJson: JSON.stringify(scenes) };
+    }
+    if (scenes.some(s => s.approvalStatus !== "approved" || !s.keyframeVersions.some(v => v.id === s.activeKeyframeVersionId))) {
+      throw new Error("Setujui semua keyframe sebelum melanjutkan.");
+    }
+    const badge = JSON.parse(current.complianceJson).requiresEduDisclaimer;
+    const complianceJson = checkText(current, scenes, JSON.parse(current.exportMetadataJson), badge);
+    if (gate === "gate_2") {
+      return { ...recordStep(current, cost, "simulate_preview", "assembler_qa"), complianceJson,
+        currentStage: "gate_3", hasVoiceover: false, hasCover: true, hasFinalExport: false };
+    }
+    return { ...recordStep(current, cost, "storyboard_json", "assembler_qa"), complianceJson,
+      currentStage: "done", hasFinalExport: true };
+  }, { costed: true });
+}
+
+export function regenerateSceneFirestore(project: FirestoreProjectDoc, sceneId: string, revisedPrompt?: string) {
+  return commitEdit(project, (current, scenes, settings) => {
+    const sc = scenes.find(s => s.id === sceneId);
+    if (!sc || !current.hasMasterAnchor) throw new Error("Selesaikan Gate 1 terlebih dahulu.");
+    const cost = calculatePreFlightCostClient(scenes, settings, "regenerate", simulatedSpend(current));
+    const log = recordStep(current, cost, "simulate_regeneration", "cutaway_director");
+    sc.visualPrompt = revisedPrompt?.trim() || sc.visualPrompt;
+    newFrame(sc);
+    return { ...log, ...reopen(current, "gate_2"), scenesJson: JSON.stringify(scenes) };
+  }, { costed: true });
 }
 
 export async function createStyleBibleFirestore(
@@ -1378,6 +1269,7 @@ export async function updateProviderSettingsFirestore(
   try {
     await updateDoc(doc(db, "providerSettings", uid), {
       ...updates,
+      isMockMode: true,
       updatedAt: new Date().toISOString(),
     });
   } catch (err) {

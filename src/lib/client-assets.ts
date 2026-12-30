@@ -150,46 +150,6 @@ export function buildCoverDataUri(params: {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-export function buildMockWavDataUrl(durationSec: number): string {
-  const sampleRate = 8000;
-  const clampedSec = Math.max(4, Math.min(durationSec, 60));
-  const numSamples = Math.floor(sampleRate * clampedSec);
-  const dataSize = numSamples * 2;
-  const buffer = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buffer);
-
-  const writeStr = (offset: number, s: string) => {
-    for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
-  };
-  writeStr(0, "RIFF");
-  view.setUint32(4, 36 + dataSize, true);
-  writeStr(8, "WAVE");
-  writeStr(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeStr(36, "data");
-  view.setUint32(40, dataSize, true);
-
-  for (let i = 0; i < numSamples; i++) {
-    const t = i / sampleRate;
-    const beatPos = t % 6.0;
-    let sample = 0;
-    if (beatPos < 0.08) {
-      const env = Math.sin((beatPos / 0.08) * Math.PI);
-      sample = Math.sin(2 * Math.PI * 330 * t) * env * 0.1;
-    }
-    view.setInt16(44 + i * 2, Math.round(sample * 32767), true);
-  }
-
-  const blob = new Blob([buffer], { type: "audio/wav" });
-  return URL.createObjectURL(blob);
-}
-
 export function downloadDataFile(
   filename: string,
   content: string,

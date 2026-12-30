@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { IconPause, IconPin, IconPlay } from "./SlushArtwork";
 import type { CalloutPin, SafeZoneMode } from "@/types/studio";
@@ -20,7 +22,6 @@ interface VerticalPreviewPlayerProps {
   scenes: PreviewSceneItem[];
   activeSceneId: string | null;
   onSelectScene: (sceneId: string) => void;
-  masterVoUrl: string | null;
   requiresEduDisclaimer: boolean;
   onUpdateSceneCallouts: (sceneId: string, callouts: CalloutPin[]) => Promise<void>;
 }
@@ -37,16 +38,14 @@ export function VerticalPreviewPlayer({
   scenes,
   activeSceneId,
   onSelectScene,
-  masterVoUrl,
   requiresEduDisclaimer,
   onUpdateSceneCallouts,
 }: VerticalPreviewPlayerProps) {
   const [safeZone, setSafeZone] = useState<SafeZoneMode>("universal");
   const [isPlaying, setIsPlaying] = useState(false);
-  const [elapsedMs, setElapsedMs] = useState(0);
+  const [position, setPosition] = useState({ id: activeSceneId, ms: 0 });
   const [pinMode, setPinMode] = useState(false);
   const [savingPin, setSavingPin] = useState(false);
-  const audioRef = useRef<HTMLAudioElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
   const totalDurationMs = useMemo(
@@ -54,79 +53,39 @@ export function VerticalPreviewPlayer({
     [scenes]
   );
 
-  const sceneTimeline = useMemo(() => {
-    let cursor = 0;
-    return scenes.map((s) => {
-      const start = cursor;
-      const end = cursor + s.targetDurationMs;
-      cursor = end;
-      return { scene: s, start, end };
-    });
-  }, [scenes]);
+  const sceneTimeline = useMemo(() => scenes.map((scene, index) => {
+    const start = scenes.slice(0, index).reduce((sum, item) => sum + item.targetDurationMs, 0);
+    return { scene, start, end: start + scene.targetDurationMs };
+  }), [scenes]);
+  const currentEntry = sceneTimeline.find(item => item.scene.id === activeSceneId) ?? sceneTimeline[0];
+  const activeScene = currentEntry?.scene ?? null;
+  const localSceneMs = position.id === activeSceneId
+    ? Math.min(position.ms, activeScene?.targetDurationMs ?? 0) : 0;
+  const elapsedMs = (currentEntry?.start ?? 0) + localSceneMs;
 
-  const currentEntry = useMemo(() => {
-    if (sceneTimeline.length === 0) return null;
-    if (isPlaying) {
-      return (
-        sceneTimeline.find((item) => elapsedMs >= item.start && elapsedMs < item.end) ||
-        sceneTimeline[sceneTimeline.length - 1]
-      );
-    }
-    if (activeSceneId) {
-      const found = sceneTimeline.find((item) => item.scene.id === activeSceneId);
-      if (found) return found;
-    }
-    return sceneTimeline[0];
-  }, [sceneTimeline, isPlaying, elapsedMs, activeSceneId]);
-
-  const activeScene = currentEntry?.scene || null;
-  const localSceneMs = currentEntry ? Math.max(0, elapsedMs - currentEntry.start) : 0;
+  const seek = React.useCallback((time: number) => {
+    const entry = sceneTimeline.find(item => time < item.end) ?? sceneTimeline.at(-1);
+    if (!entry) return;
+    setPosition({ id: entry.scene.id, ms: time - entry.start });
+    onSelectScene(entry.scene.id);
+  }, [sceneTimeline, onSelectScene]);
 
   useEffect(() => {
-    if (!isPlaying || totalDurationMs <= 0) return;
-    const tickMs = 80;
-    const timer = window.setInterval(() => {
-      setElapsedMs((prev) => {
-        const next = prev + tickMs;
-        if (next >= totalDurationMs) {
-          setIsPlaying(false);
-          if (audioRef.current) {
-            audioRef.current.pause();
-            audioRef.current.currentTime = 0;
-          }
-          return 0;
-        }
-        return next;
-      });
-    }, tickMs);
-    return () => window.clearInterval(timer);
-  }, [isPlaying, totalDurationMs]);
-
-  useEffect(() => {
-    if (isPlaying && activeScene && activeScene.id !== activeSceneId) {
-      onSelectScene(activeScene.id);
-    }
-  }, [isPlaying, activeScene, activeSceneId, onSelectScene]);
+    if (!isPlaying) return;
+    const start = performance.now();
+    const timer = window.setTimeout(() => {
+      const next = elapsedMs + performance.now() - start;
+      if (next >= totalDurationMs) {
+        setIsPlaying(false);
+        seek(0);
+      } else seek(next);
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [isPlaying, elapsedMs, totalDurationMs, seek]);
 
   const togglePlay = () => {
-    if (scenes.length === 0) return;
-    if (!isPlaying) {
-      const startOffset =
-        sceneTimeline.find((item) => item.scene.id === activeSceneId)?.start || 0;
-      const startAt =
-        elapsedMs > 0 && elapsedMs < totalDurationMs ? elapsedMs : startOffset;
-      setElapsedMs(startAt);
-      setIsPlaying(true);
-      if (audioRef.current && masterVoUrl) {
-        audioRef.current.currentTime = startAt / 1000;
-        audioRef.current.play().catch(() => {});
-      }
-    } else {
-      setIsPlaying(false);
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
-    }
+    if (elapsedMs >= totalDurationMs) seek(0);
+    setIsPlaying(!isPlaying);
   };
 
   const subtitleWords = useMemo(() => {
@@ -136,13 +95,12 @@ export function VerticalPreviewPlayer({
 
   const activeWordIdx = useMemo(() => {
     if (!activeScene || subtitleWords.length === 0) return -1;
-    if (!isPlaying) return Math.min(2, subtitleWords.length - 1);
     const ratio = Math.min(
       0.99,
       localSceneMs / Math.max(1, activeScene.targetDurationMs)
     );
     return Math.floor(ratio * subtitleWords.length);
-  }, [activeScene, subtitleWords, isPlaying, localSceneMs]);
+  }, [activeScene, subtitleWords, localSceneMs]);
 
   const handleStageClick = async (e: React.MouseEvent<HTMLDivElement>) => {
     if (!pinMode || !activeScene || !stageRef.current) return;
@@ -257,7 +215,7 @@ export function VerticalPreviewPlayer({
           }`}
         >
           {activeScene?.keyframeUrl ? (
-            <img
+            <Image unoptimized
               src={activeScene.keyframeUrl}
               alt={`Keyframe 3D Cutaway Scene ${activeScene.sceneOrder}: ${activeScene.title}`}
               width={1080}
@@ -396,7 +354,7 @@ export function VerticalPreviewPlayer({
               <span>{formatTime(elapsedMs)}</span>
               <span>
                 {formatTime(totalDurationMs)} ·{" "}
-                {masterVoUrl ? "VO siap" : "VO di Gate 2"}
+                Tanpa audio
               </span>
             </div>
             <input
@@ -408,24 +366,13 @@ export function VerticalPreviewPlayer({
               value={elapsedMs}
               onChange={(e) => {
                 const val = Number(e.target.value);
-                setElapsedMs(val);
-                if (audioRef.current && masterVoUrl) {
-                  audioRef.current.currentTime = val / 1000;
-                }
+                seek(val);
               }}
               className="w-full accent-obsidian"
             />
           </div>
         </div>
 
-        {masterVoUrl && (
-          <audio
-            ref={audioRef}
-            src={masterVoUrl}
-            preload="metadata"
-            className="hidden"
-          />
-        )}
       </div>
     </div>
   );

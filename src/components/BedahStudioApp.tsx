@@ -13,8 +13,6 @@ import {
 import {
   auth,
   db,
-  handleFirestoreError,
-  OperationType,
   signInWithGooglePopup,
   signOutUser,
 } from "@/lib/firebase";
@@ -30,7 +28,9 @@ import {
   regenerateSceneFirestore,
   runScoutDiscoveryFirestore,
   setDefaultStyleBibleFirestore,
-  updateProjectDocFirestore,
+  editProjectFirestore,
+  editSceneFirestore,
+  simulatedSpend,
   updateProviderSettingsFirestore,
   type FirestoreProjectDoc,
   type FirestoreProviderSettingsDoc,
@@ -41,6 +41,7 @@ import {
   type StoredScene,
 } from "@/lib/firestore-studio";
 import { TopShell, type StudioTab } from "./TopShell";
+import { EditorDrafts } from "./EditorDrafts";
 import { NewTopicModal } from "./NewTopicModal";
 import {
   QueueView,
@@ -97,6 +98,7 @@ export function BedahStudioApp() {
 
   // Firebase Auth listener + scoped Firestore onSnapshot listeners
   useEffect(() => {
+    let generation = 0;
     let unsubs: Unsubscribe[] = [];
     const clearSubs = () => {
       unsubs.forEach((u) => u());
@@ -104,6 +106,7 @@ export function BedahStudioApp() {
     };
 
     const unsubAuth = onAuthStateChanged(auth, async (currentUser) => {
+      const session = ++generation;
       clearSubs();
       setUser(currentUser);
       setAuthReady(true);
@@ -124,8 +127,12 @@ export function BedahStudioApp() {
 
       try {
         setStatusMessage("Menyinkronkan workspace DRIMIT ke Firestore...");
+        setProjects([]);
+        setTopics([]);
+        setStyleBibles([]);
         await ensureUserWorkspaceSeeded(currentUser.uid);
 
+        if (session !== generation) return;
         const qTopics = query(
           collection(db, "topics"),
           where("ownerId", "==", currentUser.uid)
@@ -152,9 +159,8 @@ export function BedahStudioApp() {
                 .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
               setTopics(rows);
             },
-            (err) => {
+            () => {
               setFirestoreError("Gagal membaca koleksi topics dari Firestore.");
-              handleFirestoreError(err, OperationType.LIST, "topics");
             }
           ),
           onSnapshot(
@@ -166,16 +172,27 @@ export function BedahStudioApp() {
                   ...(d.data() as Omit<FirestoreProjectDoc, "id">),
                 }))
                 .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-              setProjects(rows);
+              const valid = rows.filter(project => {
+                try {
+                  return Array.isArray(JSON.parse(project.scenesJson)) &&
+                    Array.isArray(JSON.parse(project.jobsJson)) &&
+                    JSON.parse(project.exportMetadataJson) &&
+                    JSON.parse(project.knowledgePackJson) &&
+                    JSON.parse(project.complianceJson);
+                } catch {
+                  return false;
+                }
+              });
+              if (valid.length !== rows.length) setFirestoreError("Sebagian data proyek tidak bisa dibaca. Proyek lain tetap tersedia.");
+              setProjects(valid);
               setActiveProjectId((prev) =>
-                prev && rows.some((r) => r.id === prev)
+                prev && valid.some((r) => r.id === prev)
                   ? prev
-                  : rows[0]?.id || null
+                  : valid[0]?.id || null
               );
             },
-            (err) => {
+            () => {
               setFirestoreError("Gagal membaca koleksi projects dari Firestore.");
-              handleFirestoreError(err, OperationType.LIST, "projects");
             }
           ),
           onSnapshot(
@@ -189,35 +206,29 @@ export function BedahStudioApp() {
                 .sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
               setStyleBibles(rows);
             },
-            (err) => {
+            () => {
               setFirestoreError("Gagal membaca Style Bible dari Firestore.");
-              handleFirestoreError(err, OperationType.LIST, "styleBibles");
             }
           ),
           onSnapshot(
             settingsRef,
             (snap) => {
               if (snap.exists()) {
+                setStatusMessage("Workspace simulasi terhubung ke Firestore.");
                 setProviderSettings(
-                  snap.data() as FirestoreProviderSettingsDoc
+                  { ...snap.data(), isMockMode: true } as FirestoreProviderSettingsDoc
                 );
               }
             },
-            (err) => {
+            () => {
               setFirestoreError("Gagal membaca pengaturan dari Firestore.");
-              handleFirestoreError(
-                err,
-                OperationType.GET,
-                `providerSettings/${currentUser.uid}`
-              );
             }
           )
         );
 
-        setStatusMessage(
-          `Tersinkron ke Firestore (${currentUser.email || "Akun Google"})`
-        );
+
       } catch (err) {
+        if (session !== generation) return;
         const msg =
           err instanceof Error
             ? err.message
@@ -227,6 +238,7 @@ export function BedahStudioApp() {
     });
 
     return () => {
+      generation++;
       clearSubs();
       unsubAuth();
     };
@@ -238,7 +250,6 @@ export function BedahStudioApp() {
     try {
       const result = await signInWithGooglePopup();
       if (result.user) {
-        await ensureUserWorkspaceSeeded(result.user.uid);
         return result.user;
       }
       if (result.errorMessage) {
@@ -255,12 +266,26 @@ export function BedahStudioApp() {
     }
   }, []);
 
-  const requireSignedInUser = useCallback(async (): Promise<User | null> => {
-    if (auth.currentUser) return auth.currentUser;
-    return handleSignIn();
-  }, [handleSignIn]);
+  const requireSignedInUser = async (): Promise<User> => {
+    setFirestoreError(null);
+    if (!auth.currentUser && activeTab === "studio" && !newTopicOpen) {
+      throw new Error("Proyek contoh hanya untuk pratinjau. Masuk melalui menu utama untuk mengedit proyek akun.");
+    }
+    if (!auth.currentUser) {
+      const signedIn = await handleSignIn();
+      throw new Error(signedIn
+        ? "Akun terhubung. Tinjau workspace dan ulangi tindakan."
+        : "Masuk dengan Google untuk menyimpan perubahan.");
+    }
+    if (providerSettings.ownerId !== auth.currentUser.uid || !styleBibles.length ||
+        styleBibles.some(style => style.ownerId !== auth.currentUser?.uid)) {
+      throw new Error("Tunggu hingga workspace selesai dimuat.");
+    }
+    return auth.currentUser;
+  };
 
   const handleSignOut = async () => {
+    if (!window.confirm("Keluar dari akun? Draf yang belum disimpan akan hilang.")) return;
     setAuthLoading(true);
     setAuthNotice(null);
     try {
@@ -274,15 +299,15 @@ export function BedahStudioApp() {
   const queueProjects: QueueProjectItem[] = useMemo(() => {
     return projects.map((p) => {
       const scenes: StoredScene[] = JSON.parse(p.scenesJson || "[]");
-      const { masterAnchorUrl } = hydrateProjectAssets(p);
+      const { masterAnchorUrl } = hydrateProjectAssets({ ...p, scenesJson: "[]", hasCover: false });
       return {
         id: p.id,
         title: p.title,
         formatType: p.formatType,
         currentStage: p.currentStage,
         targetDurationSec: p.targetDurationSec,
-        estimatedCostUsd: p.estimatedCostUsd,
-        actualCostUsd: p.actualCostUsd,
+        estimatedCostUsd: simulatedSpend(p),
+        actualCostUsd: 0,
         category: p.category,
         sensitivityLevel: p.sensitivityLevel,
         sceneCount: scenes.length,
@@ -368,14 +393,15 @@ export function BedahStudioApp() {
     return {
       project: {
         id: activeProjectDoc.id,
+        revision: activeProjectDoc.updatedAt + "/" + providerSettings.updatedAt,
         title: activeProjectDoc.title,
         selectedHook: activeProjectDoc.selectedHook,
         formatType: activeProjectDoc.formatType,
         targetDurationSec: activeProjectDoc.targetDurationSec,
         currentStage: activeProjectDoc.currentStage,
         bgmTrack: activeProjectDoc.bgmTrack,
-        estimatedCostUsd: activeProjectDoc.estimatedCostUsd,
-        actualCostUsd: activeProjectDoc.actualCostUsd,
+        estimatedCostUsd: simulatedSpend(activeProjectDoc),
+        actualCostUsd: 0,
         exportMetadata: exportMeta,
         masterAnchorUrl,
         hasVoiceover: activeProjectDoc.hasVoiceover,
@@ -407,23 +433,24 @@ export function BedahStudioApp() {
         gate1: calculatePreFlightCostClient(
           rawScenes,
           providerSettings,
-          "gate_1_to_keyframes"
+          "gate_1_to_keyframes", simulatedSpend(activeProjectDoc)
         ),
         gate2: calculatePreFlightCostClient(
           rawScenes,
           providerSettings,
-          "gate_2_to_production"
+          "gate_2_to_production", simulatedSpend(activeProjectDoc)
         ),
         gate3: calculatePreFlightCostClient(
           rawScenes,
           providerSettings,
-          "gate_3_to_export"
+          "gate_3_to_export", simulatedSpend(activeProjectDoc)
         ),
       },
     };
   }, [activeProjectDoc, topics, styleBibles, providerSettings]);
 
   const galleryAssets: AssetVersionItem[] = useMemo(() => {
+    if (activeTab !== "assets") return [];
     const items: AssetVersionItem[] = [];
     for (const p of projects) {
       const { masterAnchorUrl, coverUrl, hydratedScenes } =
@@ -480,12 +507,13 @@ export function BedahStudioApp() {
       }
     }
     return items;
-  }, [projects]);
+  }, [projects, activeTab]);
 
-  // Actions (Deferred Google Sign-In on first write!)
+  const reportError = (error: unknown) => setFirestoreError(
+    error instanceof Error ? error.message : "Perubahan belum tersimpan."
+  );
   const handleRunScout = async () => {
     const u = await requireSignedInUser();
-    if (!u) return;
     setScouting(true);
     try {
       const added = await runScoutDiscoveryFirestore(u.uid, topics);
@@ -497,14 +525,19 @@ export function BedahStudioApp() {
 
   const handleLaunchFromTopic = async (topicId: string) => {
     const u = await requireSignedInUser();
-    if (!u) return;
+    const existing = projects.find(p => p.topicId === topicId && p.ownerId === u.uid);
+    if (existing) {
+      setActiveProjectId(existing.id);
+      setActiveTab("studio");
+      return;
+    }
     setLaunchingTopicId(topicId);
     try {
       const topic = topics.find((t) => t.id === topicId);
       const defaultStyle =
         styleBibles.find((s) => s.isDefault)?.id ||
         styleBibles[0]?.id ||
-        `style-clay-${u.uid.slice(0, 6)}`;
+        `style-clay-${u.uid}`;
       const pid = await launchProjectFirestore({
         uid: u.uid,
         topic: topic && topic.ownerId === u.uid ? topic : undefined,
@@ -515,7 +548,7 @@ export function BedahStudioApp() {
       });
       setActiveProjectId(pid);
       setActiveTab("studio");
-      setStatusMessage("Agent 2 & 3 selesai. Menunggu review di Gate 1.");
+      setStatusMessage("Draf simulasi tersimpan. Menunggu review di Gate 1.");
     } finally {
       setLaunchingTopicId(null);
     }
@@ -528,7 +561,7 @@ export function BedahStudioApp() {
     formatType: "short_9_16";
   }) => {
     const u = await requireSignedInUser();
-    if (!u) return;
+    if (!styleBibles.some(style => style.id === payload.styleBibleId)) throw new Error("Pilih ulang preset.");
     const pid = await launchProjectFirestore({
       uid: u.uid,
       customTitle: payload.title,
@@ -546,22 +579,8 @@ export function BedahStudioApp() {
     patch: Record<string, unknown>
   ) => {
     const u = await requireSignedInUser();
-    if (!u || !activeProjectDoc) return;
-    if (activeProjectDoc.ownerId !== u.uid) return;
-
-    const currentScenes: StoredScene[] = JSON.parse(
-      activeProjectDoc.scenesJson || "[]"
-    );
-    const updated = currentScenes.map((sc) =>
-      sc.id === sceneId ? { ...sc, ...patch } : sc
-    );
-    const totalSec = Math.round(
-      updated.reduce((acc, s) => acc + s.targetDurationMs, 0) / 1000
-    );
-    await updateProjectDocFirestore(activeProjectDoc.id, {
-      scenesJson: JSON.stringify(updated),
-      targetDurationSec: totalSec,
-    });
+    if (!activeProjectDoc || activeProjectDoc.ownerId !== u.uid) throw new Error("Pilih proyek milik akun ini.");
+    await editSceneFirestore(activeProjectDoc, sceneId, patch);
     setStatusMessage("Perubahan scene tersimpan ke Firestore.");
   };
 
@@ -570,40 +589,22 @@ export function BedahStudioApp() {
     visualPrompt: string
   ) => {
     const u = await requireSignedInUser();
-    if (!u || !activeProjectDoc || activeProjectDoc.ownerId !== u.uid) return;
+    if (!activeProjectDoc || activeProjectDoc.ownerId !== u.uid) throw new Error("Pilih proyek milik akun ini.");
     await regenerateSceneFirestore(activeProjectDoc, sceneId, visualPrompt);
     setStatusMessage("Keyframe versi baru dibuat untuk scene tersebut.");
   };
 
   const handleUpdateProject = async (patch: Record<string, unknown>) => {
     const u = await requireSignedInUser();
-    if (!u || !activeProjectDoc || activeProjectDoc.ownerId !== u.uid) return;
+    if (!activeProjectDoc || activeProjectDoc.ownerId !== u.uid) throw new Error("Pilih proyek milik akun ini.");
 
-    const updates: Partial<FirestoreProjectDoc> = {};
-    if (typeof patch.selectedHook === "string")
-      updates.selectedHook = patch.selectedHook;
-    if (patch.exportMetadata) {
-      updates.exportMetadataJson = JSON.stringify(patch.exportMetadata);
-    }
-    if (typeof patch.requiresEduDisclaimer === "boolean") {
-      const currentComp: ComplianceReportData | null =
-        activeProjectDoc.complianceJson
-          ? JSON.parse(activeProjectDoc.complianceJson)
-          : null;
-      if (currentComp) {
-        updates.complianceJson = JSON.stringify({
-          ...currentComp,
-          requiresEduDisclaimer: patch.requiresEduDisclaimer,
-        });
-      }
-    }
-    await updateProjectDocFirestore(activeProjectDoc.id, updates);
+    await editProjectFirestore(activeProjectDoc, patch);
     setStatusMessage("Proyek diperbarui di Firestore.");
   };
 
   const handleAdvanceGate = async (gate: "gate_1" | "gate_2" | "gate_3") => {
     const u = await requireSignedInUser();
-    if (!u || !activeProjectDoc || activeProjectDoc.ownerId !== u.uid) return;
+    if (!activeProjectDoc || activeProjectDoc.ownerId !== u.uid) throw new Error("Pilih proyek milik akun ini.");
     await advanceGateFirestore({
       project: activeProjectDoc,
       gate,
@@ -611,10 +612,10 @@ export function BedahStudioApp() {
     });
     setStatusMessage(
       gate === "gate_1"
-        ? "Gate 1 disetujui. Keyframe 3D siap diinspeksi di Gate 2."
+        ? "Gate 1 disetujui. Ilustrasi SVG siap ditinjau di Gate 2."
         : gate === "gate_2"
-        ? "Gate 2 disetujui. Preview & Compliance siap di Gate 3."
-        : "Gate 3 selesai. Export Pack siap diunduh."
+        ? "Gate 2 disetujui. Preview simulasi siap di Gate 3."
+        : "Gate 3 selesai. Storyboard JSON siap diunduh."
     );
   };
 
@@ -623,7 +624,6 @@ export function BedahStudioApp() {
       <TopShell
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        isMockMode={providerSettings.isMockMode}
         latestEventMessage={statusMessage}
         onOpenNewTopic={() => setNewTopicOpen(true)}
         activeProjectCount={projects.length}
@@ -636,6 +636,7 @@ export function BedahStudioApp() {
         onSignOut={handleSignOut}
       />
 
+      <EditorDrafts key={user?.uid ?? "guest"}>
       <main id="main-content" className="flex-1">
         {firestoreError && (
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-6">
@@ -652,21 +653,21 @@ export function BedahStudioApp() {
           <QueueView
             projects={queueProjects}
             topics={queueTopics}
-            isMockMode={providerSettings.isMockMode}
             scouting={scouting}
             launchingTopicId={launchingTopicId}
-            onRunScout={handleRunScout}
+            onRunScout={() => handleRunScout().catch(reportError)}
             onOpenProject={(pid) => {
               setActiveProjectId(pid);
               setActiveTab("studio");
             }}
-            onLaunchFromTopic={handleLaunchFromTopic}
+            onLaunchFromTopic={id => handleLaunchFromTopic(id).catch(reportError)}
             onOpenNewTopic={() => setNewTopicOpen(true)}
           />
         )}
 
         {activeTab === "studio" && (
           <StudioView
+            key={activeProjectDoc?.id}
             bundle={projectBundle}
             allProjects={projects.map((p) => ({
               id: p.id,
@@ -687,12 +688,10 @@ export function BedahStudioApp() {
             styleBibles={styleBibleItems}
             onSetDefault={async (id) => {
               const u = await requireSignedInUser();
-              if (!u) return;
               await setDefaultStyleBibleFirestore(u.uid, id);
             }}
             onCreateStyleBible={async (input) => {
               const u = await requireSignedInUser();
-              if (!u) return;
               await createStyleBibleFirestore(u.uid, input);
             }}
           />
@@ -702,24 +701,16 @@ export function BedahStudioApp() {
 
         {activeTab === "settings" && (
           <SettingsView
+            key={providerSettings.ownerId}
             configs={providerConfigItems}
-            onToggleMockMode={async (nextMock) => {
-              const u = await requireSignedInUser();
-              if (!u) return;
-              await updateProviderSettingsFirestore(u.uid, {
-                isMockMode: nextMock,
-              });
-            }}
             onSaveBudgetCap={async (capUsd) => {
               const u = await requireSignedInUser();
-              if (!u) return;
               await updateProviderSettingsFirestore(u.uid, {
                 hardBudgetCapUsd: capUsd,
               });
             }}
             onSaveProvider={async (updatedEntry) => {
               const u = await requireSignedInUser();
-              if (!u) return;
               const current: ProviderEntry[] = JSON.parse(
                 providerSettings.providersJson || "[]"
               );
@@ -737,6 +728,7 @@ export function BedahStudioApp() {
           />
         )}
       </main>
+      </EditorDrafts>
 
       <footer className="w-full bg-snow border-t border-cloud mt-16">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-3 text-[13px] text-steel">

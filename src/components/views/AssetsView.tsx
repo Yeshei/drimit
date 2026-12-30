@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import React, { useMemo, useState } from "react";
 import { IconDownload } from "../SlushArtwork";
 
@@ -103,7 +105,7 @@ export function AssetsView({ assets }: AssetsViewProps) {
                 </div>
 
                 <div className="w-full aspect-[9/12] rounded-[16px] border border-cloud overflow-hidden bg-subtle">
-                  <img
+                  <Image unoptimized
                     src={asset.publicUrl}
                     alt={`${asset.label} versi ${asset.versionNum}`}
                     width={360}

@@ -217,7 +217,7 @@ export const STAGE_LABELS: Record<ProjectStage, string> = {
   production: "Agent 4B & 5: Video + Audio ID",
   assembly: "Agent 6: Assembly & Compliance",
   gate_3: "Gate 3: Preview & Safe Zone",
-  done: "Siap Tayang (Export Pack)",
+  done: "Simulasi selesai · JSON",
 };
 
 export const CATEGORY_LABELS: Record<TopicCategory, string> = {

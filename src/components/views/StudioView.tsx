@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+
+import { useDraft, usePendingDrafts } from "../EditorDrafts";
+import React, { useMemo, useState } from "react";
 import {
   IconCopy,
   IconDownload,
@@ -12,7 +15,7 @@ import {
   type PreviewSceneItem,
 } from "../VerticalPreviewPlayer";
 import { PreFlightCostModal } from "../PreFlightCostModal";
-import { buildMockWavDataUrl, downloadDataFile } from "@/lib/client-assets";
+import { downloadDataFile } from "@/lib/client-assets";
 import type { PreFlightCostEstimate } from "@/lib/pipeline/cost";
 import {
   AGENT_ROSTER,
@@ -42,6 +45,7 @@ export interface DetailedScene extends PreviewSceneItem {
 export interface ProjectDetailBundle {
   project: {
     id: string;
+    revision: string;
     title: string;
     selectedHook: string;
     formatType: string;
@@ -128,46 +132,25 @@ export function StudioView({
   onUpdateProject,
   onAdvanceGate,
 }: StudioViewProps) {
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("keyframes");
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(() => {
+    switch (bundle?.project.currentStage) {
+      case "gate_1": case "script": return "script";
+      case "gate_2": case "keyframe": return "keyframes";
+      case "gate_3": case "done": return "callouts";
+      default: return "research";
+    }
+  });
   const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
   const [savingSceneId, setSavingSceneId] = useState<string | null>(null);
   const [regenSceneId, setRegenSceneId] = useState<string | null>(null);
+  const [reviewRevision, setReviewRevision] = useState("");
   const [gateModal, setGateModal] = useState<"gate_1" | "gate_2" | "gate_3" | null>(
     null
   );
   const [advancingGate, setAdvancingGate] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [voAudioUrl, setVoAudioUrl] = useState<string | null>(null);
-
-  const loadedProjectId = bundle?.project.id ?? null;
-  const loadedStage = bundle?.project.currentStage ?? null;
-  const hasVoiceover = Boolean(bundle?.project.hasVoiceover);
-  const targetDurationSec = bundle?.project.targetDurationSec ?? 52;
-
-  useEffect(() => {
-    if (!loadedProjectId || !loadedStage) return;
-    if (loadedStage === "scout" || loadedStage === "research") {
-      setWorkspaceTab("research");
-    } else if (loadedStage === "script" || loadedStage === "gate_1") {
-      setWorkspaceTab("script");
-    } else if (loadedStage === "keyframe" || loadedStage === "gate_2") {
-      setWorkspaceTab("keyframes");
-    } else {
-      setWorkspaceTab("callouts");
-    }
-  }, [loadedProjectId, loadedStage]);
-
-  useEffect(() => {
-    if (!hasVoiceover) {
-      setVoAudioUrl(null);
-      return;
-    }
-    const url = buildMockWavDataUrl(targetDurationSec);
-    setVoAudioUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [hasVoiceover, targetDurationSec]);
-
+  const pendingDrafts = usePendingDrafts(bundle?.project.id ?? "");
   const selectedScene = useMemo(() => {
     if (!bundle || bundle.scenes.length === 0) return null;
     return (
@@ -202,6 +185,17 @@ export function StudioView({
   const stageIdx = getStageIndex(project.currentStage);
   const i2vCount = scenes.filter((s) => s.motionMode === "i2v").length;
   const stillCount = scenes.filter((s) => s.motionMode === "still_25d").length;
+  const pending = scenes.filter(s => s.approvalStatus !== "approved").length;
+  const openReview = (gate: NonNullable<typeof gateModal>) => {
+    setReviewRevision(project.revision);
+    setGateModal(gate);
+  };
+  const blocked = reviewRevision !== project.revision
+    ? "Proyek atau tarif berubah. Tutup dan tinjau ulang sebelum konfirmasi."
+    : pendingDrafts ? "Simpan atau buang semua draf sebelum melanjutkan."
+    : (gateModal === "gate_2" || gateModal === "gate_3") && pending
+      ? `Masih ada ${pending} scene yang belum disetujui. Tinjau di tab Keyframes 3D.`
+      : undefined;
   const over60s = project.targetDurationSec > 60;
 
   const handleUpdateScene = async (
@@ -212,10 +206,12 @@ export function StudioView({
     setSavingSceneId(sceneId);
     try {
       await onUpdateScene(sceneId, patch);
+      return true;
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Gagal menyimpan scene."
       );
+      return false;
     } finally {
       setSavingSceneId(null);
     }
@@ -242,15 +238,17 @@ export function StudioView({
     setActionError(null);
     try {
       await onUpdateProject(patch);
+      return true;
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Gagal memperbarui proyek."
       );
+      return false;
     }
   };
 
   const handleConfirmGate = async () => {
-    if (!gateModal) return;
+    if (!gateModal || blocked) return;
     setActionError(null);
     setAdvancingGate(true);
     try {
@@ -262,6 +260,7 @@ export function StudioView({
       setActionError(
         err instanceof Error ? err.message : "Gagal memproses gate."
       );
+      setGateModal(null);
     } finally {
       setAdvancingGate(false);
     }
@@ -279,7 +278,9 @@ export function StudioView({
 
   const handleDownloadExportPack = () => {
     const manifest = {
-      schemaVersion: "drimit-export/1.0",
+      schemaVersion: "drimit-storyboard/1.0",
+      simulation: true,
+      editorialReviewRequired: true,
       exportedAt: new Date().toISOString(),
       project: {
         id: project.id,
@@ -290,7 +291,7 @@ export function StudioView({
         durationSec: project.targetDurationSec,
       },
       safeZone: { topPx: 180, bottomPx: 420, rightPx: 160, leftPx: 60 },
-      compliance,
+      disclaimer: compliance?.requiresEduDisclaimer,
       metadata: project.exportMetadata,
       scenes: scenes.map((s) => ({
         order: s.sceneOrder,
@@ -305,7 +306,7 @@ export function StudioView({
       })),
     };
     downloadDataFile(
-      `drimit-export-${project.id}.json`,
+      `drimit-storyboard-${project.id}.json`,
       JSON.stringify(manifest, null, 2),
       "application/json"
     );
@@ -315,19 +316,19 @@ export function StudioView({
     if (project.currentStage === "gate_1" || project.currentStage === "script") {
       return {
         gate: "gate_1" as const,
-        label: "Approve Gate 1: Generate Keyframes",
+        label: "Gate 1 · Buat ilustrasi",
       };
     }
     if (project.currentStage === "gate_2" || project.currentStage === "keyframe") {
       return {
         gate: "gate_2" as const,
-        label: "Approve Gate 2: Produksi Video & Audio",
+        label: "Gate 2 · Siapkan preview",
       };
     }
     if (project.currentStage === "gate_3" || project.currentStage === "assembly") {
       return {
         gate: "gate_3" as const,
-        label: "Approve Gate 3: Finalisasi Export Pack",
+        label: "Gate 3 · Finalisasi storyboard",
       };
     }
     return null;
@@ -371,7 +372,7 @@ export function StudioView({
               Hybrid {i2vCount} I2V + {stillCount} 2.5D
             </span>
             <span className="aw-badge-paper">
-              Biaya ${project.actualCostUsd.toFixed(2)}
+              Estimasi ${project.estimatedCostUsd.toFixed(2)}
             </span>
           </div>
         </div>
@@ -392,14 +393,14 @@ export function StudioView({
             {nextGateButton ? (
               <button
                 type="button"
-                onClick={() => setGateModal(nextGateButton.gate)}
+                onClick={() => openReview(nextGateButton.gate)}
                 className="aw-btn-primary min-h-[46px] px-6"
               >
                 {nextGateButton.label}
               </button>
             ) : (
               <span className="aw-badge-ember inline-flex items-center px-4 py-2.5 text-[13px]">
-                Export Pack siap tayang
+                {project.hasFinalExport ? "Simulasi selesai · JSON" : "Menunggu tinjauan"}
               </span>
             )}
           </div>
@@ -449,6 +450,9 @@ export function StudioView({
           })}
         </div>
 
+        {pendingDrafts > 0 && <p role="status" className="text-sm font-medium">
+          {pendingDrafts} draf belum tersimpan. Periksa tab Script dan Callout sebelum melanjutkan.
+        </p>}
         {over60s && (
           <div
             role="alert"
@@ -461,9 +465,10 @@ export function StudioView({
         {actionError && (
           <div
             role="alert"
-            className="bg-graphite text-snow rounded-[14px] px-4 py-3 text-[13px]"
+            className="fixed bottom-4 inset-x-4 mx-auto max-w-xl z-50 bg-graphite text-snow rounded-[14px] px-4 py-3 text-[13px] flex justify-between gap-3"
           >
             {actionError}
+            <button type="button" className="underline" onClick={() => setActionError(null)}>Tutup</button>
           </div>
         )}
       </section>
@@ -515,10 +520,13 @@ export function StudioView({
                 <>
                   <div className="aw-card p-7 space-y-2">
                     <span className="aw-badge-paper inline-block">
-                      Layer 1 · Canonical Knowledge Pack
+                      Draf simulasi · Periksa fakta dan sumber
                     </span>
                     <p className="text-[15px] leading-[1.6] text-graphite pt-1">
                       {knowledgePack.summaryId}
+                    </p>
+                    <p className="text-sm text-steel">
+                      {knowledgePack.sources.length ? "Referensi contoh (belum diperiksa): " + knowledgePack.sources.join(" · ") : "Belum ada sumber. Lengkapi riset sebelum publikasi."}
                     </p>
                   </div>
 
@@ -599,7 +607,7 @@ export function StudioView({
 
                     <div className="aw-card p-7 space-y-3">
                       <h2 className="text-[16px] font-semibold text-obsidian">
-                        Analogi skala & fakta terverifikasi
+                        Contoh analogi dan klaim · belum diverifikasi
                       </h2>
                       <ul className="space-y-2 text-[13px] text-graphite list-disc pl-5">
                         {knowledgePack.scaleAnalogies.map((a, i) => (
@@ -629,7 +637,7 @@ export function StudioView({
               {bundle.topic && bundle.topic.hookOptions.length > 0 && (
                 <div className="aw-card p-6 space-y-3">
                   <p className="text-[14px] font-semibold text-obsidian">
-                    Pilih hook 3 detik (Agent Scout)
+                    Pilih hook untuk mengganti teks pembuka dan TTS
                   </p>
                   <div className="space-y-2">
                     {bundle.topic.hookOptions.map((hook, idx) => {
@@ -638,9 +646,12 @@ export function StudioView({
                         <button
                           key={idx}
                           type="button"
-                          onClick={() =>
-                            handleUpdateProject({ selectedHook: hook })
-                          }
+                          disabled={isSelected || pendingDrafts > 0}
+                          onClick={() => {
+                            if (window.confirm("Ganti teks layar dan narasi pembuka? Persetujuan kembali ke Gate 1.")) {
+                              void handleUpdateProject({ selectedHook: hook });
+                            }
+                          }}
                           className={`w-full text-left rounded-[14px] px-4 py-3 text-[13px] transition-colors border ${
                             isSelected
                               ? "bg-obsidian text-snow border-obsidian font-medium"
@@ -658,6 +669,7 @@ export function StudioView({
               {scenes.map((sc) => (
                 <SceneScriptCard
                   key={sc.id}
+                  projectId={project.id}
                   scene={sc}
                   isActive={selectedScene?.id === sc.id}
                   isSaving={savingSceneId === sc.id}
@@ -673,7 +685,7 @@ export function StudioView({
             <div className="space-y-5">
               <div className="aw-card p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
                 {project.masterAnchorUrl ? (
-                  <img
+                  <Image unoptimized
                     src={project.masterAnchorUrl}
                     alt="Master Style Anchor 3D Cutaway"
                     width={76}
@@ -693,7 +705,7 @@ export function StudioView({
                     Referensi konsistensi 3D cutaway & kontrol Hybrid Motion
                   </h2>
                   <p className="text-[13px] text-steel">
-                    Inspeksi gambar statis per scene sebelum produksi video. Gunakan mode <strong className="text-obsidian">I2V Hero</strong> hanya di momen mekanis kunci dan <strong className="text-obsidian">2.5D Still</strong> untuk detail agar hemat 50-70%.
+                    {pending} dari {scenes.length} scene menunggu persetujuan. Regenerasi atau perubahan gerak membutuhkan tinjauan ulang.
                   </p>
                 </div>
               </div>
@@ -737,7 +749,7 @@ export function StudioView({
                             className="w-[88px] aspect-[9/16] rounded-[16px] border border-cloud overflow-hidden bg-subtle shrink-0"
                           >
                             {sc.keyframeUrl ? (
-                              <img
+                              <Image unoptimized
                                 src={sc.keyframeUrl}
                                 alt={`Keyframe Scene ${sc.sceneOrder}`}
                                 width={108}
@@ -802,7 +814,7 @@ export function StudioView({
                           onClick={() =>
                             handleRegenerateScene(sc.id, sc.visualPrompt)
                           }
-                          disabled={isRegening}
+                          disabled={isRegening || !project.masterAnchorUrl}
                           className="aw-btn-neutral min-h-[38px] px-3 text-[12px] inline-flex items-center gap-1.5"
                         >
                           <IconRefresh className="w-3.5 h-3.5" />
@@ -813,6 +825,7 @@ export function StudioView({
 
                         <button
                           type="button"
+                          disabled={project.currentStage === "gate_1" || savingSceneId === sc.id}
                           onClick={() =>
                             handleUpdateScene(sc.id, {
                               approvalStatus:
@@ -842,6 +855,7 @@ export function StudioView({
           {/* TAB 4: CALLOUTS & METADATA */}
           {workspaceTab === "callouts" && selectedScene && (
             <CalloutAndMetadataPanel
+              projectId={project.id}
               key={selectedScene.id}
               scene={selectedScene}
               exportMetadata={project.exportMetadata}
@@ -861,11 +875,8 @@ export function StudioView({
             scenes={scenes}
             activeSceneId={selectedScene?.id || null}
             onSelectScene={setActiveSceneId}
-            masterVoUrl={voAudioUrl}
             requiresEduDisclaimer={Boolean(compliance?.requiresEduDisclaimer)}
-            onUpdateSceneCallouts={(sceneId, callouts) =>
-              handleUpdateScene(sceneId, { callouts })
-            }
+            onUpdateSceneCallouts={async (sceneId, callouts) => { await handleUpdateScene(sceneId, { callouts }); }}
           />
         </div>
       </section>
@@ -877,7 +888,7 @@ export function StudioView({
           <div>
             <div className="flex items-center justify-between gap-2 mb-4">
               <h2 className="text-[16px] font-semibold text-obsidian">
-                Log aktivitas agent
+                Log simulasi
               </h2>
               <span className="aw-badge-paper tabular-nums-strict">
                 {jobs.length} job
@@ -905,7 +916,7 @@ export function StudioView({
                     </span>
                   </div>
                   <p className="text-[11px] text-steel mt-1 tabular-nums-strict">
-                    Progres {job.progressPct}% · Biaya ${job.costUsd.toFixed(2)}
+                    Simulasi {job.progressPct}% · $0
                   </p>
                 </li>
               ))}
@@ -919,7 +930,7 @@ export function StudioView({
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[16px] font-semibold text-obsidian inline-flex items-center gap-2">
                 <IconShield className="w-4 h-4 text-steel" />
-                <span>Policy & Compliance</span>
+                <span>Pemeriksaan kata</span>
               </h2>
               <span
                 className={
@@ -928,7 +939,7 @@ export function StudioView({
                     : "aw-badge-ember"
                 }
               >
-                {compliance?.overallRisk === "safe" ? "Aman" : "Edukasi ketat"}
+                {compliance?.overallRisk === "safe" ? "Tanpa tanda" : "Perlu ulasan"}
               </span>
             </div>
 
@@ -948,10 +959,10 @@ export function StudioView({
                               : "aw-badge-ember"
                           }
                         >
-                          {ps.risk === "safe" ? "Aman" : "Hati-hati"}
+                          {ps.risk === "safe" ? "Cek manual" : "Hati-hati"}
                         </span>
                       </div>
-                      <p className="text-[12px] text-steel mt-1">{ps.notes}</p>
+                      <p className="text-[12px] text-steel mt-1">Tinjau materi dan kebijakan platform sebelum publikasi.</p>
                     </div>
                   ))}
                 </div>
@@ -983,6 +994,7 @@ export function StudioView({
             </span>
             <input
               type="checkbox"
+              disabled={compliance?.overallRisk === "caution"}
               checked={Boolean(compliance?.requiresEduDisclaimer)}
               onChange={(e) =>
                 handleUpdateProject({
@@ -999,7 +1011,7 @@ export function StudioView({
           <div className="flex gap-4 items-start">
             <div className="w-[82px] aspect-[9/16] bg-snow rounded-[14px] p-1 shrink-0 overflow-hidden">
               {project.coverUrl || project.masterAnchorUrl ? (
-                <img
+                <Image unoptimized
                   src={project.coverUrl || project.masterAnchorUrl || ""}
                   alt="Preview cover 9:16"
                   width={82}
@@ -1014,12 +1026,12 @@ export function StudioView({
             </div>
 
             <div className="space-y-2 min-w-0">
-              <span className="aw-badge-ember inline-block">Export Pack</span>
+              <span className="aw-badge-ember inline-block">Storyboard JSON</span>
               <h2 className="text-[22px] font-semibold leading-[1.2] text-snow">
-                Siap upload 3 platform
+                Draf publikasi
               </h2>
               <p className="text-[13px] text-mist leading-snug">
-                Salin caption, hashtag, dan judul yang telah dioptimalkan untuk TikTok, Reels, dan YouTube Shorts.
+                Periksa naskah dan caption. Unduhan simulasi tidak menyertakan video atau audio.
               </p>
             </div>
           </div>
@@ -1077,21 +1089,23 @@ export function StudioView({
               {project.hasFinalExport ? (
                 <button
                   type="button"
+                  disabled={pendingDrafts > 0}
                   onClick={handleDownloadExportPack}
                   className="focus-on-dark flex-1 min-h-[44px] px-4 rounded-[14px] bg-snow text-obsidian font-medium text-[13px] inline-flex items-center justify-center gap-1.5 hover:bg-paper"
                 >
                   <IconDownload className="w-4 h-4" />
-                  <span>Unduh Export Pack</span>
+                  <span>Unduh storyboard JSON</span>
                 </button>
               ) : (
                 <button
                   type="button"
+                  disabled={!nextGateButton}
                   onClick={() =>
-                    setGateModal(nextGateButton?.gate || "gate_3")
+                    nextGateButton && openReview(nextGateButton.gate)
                   }
                   className="focus-on-dark flex-1 min-h-[44px] px-4 rounded-[14px] bg-snow text-obsidian font-medium text-[13px] hover:bg-paper"
                 >
-                  Selesaikan ke Export Pack
+                  {nextGateButton?.label ?? "Menunggu tinjauan"}
                 </button>
               )}
 
@@ -1113,17 +1127,17 @@ export function StudioView({
         open={gateModal !== null}
         title={
           gateModal === "gate_1"
-            ? "Approve Gate 1: Generate 3D Keyframes"
+            ? "Gate 1 · Simulasi ilustrasi"
             : gateModal === "gate_2"
-            ? "Approve Gate 2: Produksi Video & Audio ID"
-            : "Approve Gate 3: Finalisasi Export Pack"
+            ? "Gate 2 · Siapkan preview"
+            : "Gate 3 · Finalisasi storyboard"
         }
         description={
           gateModal === "gate_1"
-            ? "Agent 4A akan membuat Master Style Anchor dan Keyframe 3D Cutaway untuk semua scene."
+            ? "Buat ilustrasi SVG untuk setiap scene. Tinjau dan setujui masing-masing di Gate 2."
             : gateModal === "gate_2"
-            ? `Agent 4B & 5 akan memproses ${i2vCount} klip Hero I2V, ${stillCount} scene 2.5D hemat, Voiceover Bahasa Indonesia, dan Compliance Guard.`
-            : "Agent 6 akan merakit Export Pack final 1080x1920 beserta Cover 9:16 dan Metadata untuk TikTok, Reels, dan Shorts."
+            ? `Simulasikan ${i2vCount} klip I2V dan ${stillCount} gambar 2.5D. Preview tanpa suara. Tidak ada tagihan.`
+            : "Finalisasi storyboard JSON, caption dan sampul SVG. Video dan audio belum tersedia."
         }
         estimate={
           gateModal === "gate_1"
@@ -1134,7 +1148,8 @@ export function StudioView({
             ? preFlightCosts.gate3
             : null
         }
-        confirmLabel="Konfirmasi & jalankan agent"
+        blocked={blocked}
+        confirmLabel="Konfirmasi simulasi"
         loading={advancingGate}
         onClose={() => setGateModal(null)}
         onConfirm={handleConfirmGate}
@@ -1144,35 +1159,38 @@ export function StudioView({
 }
 
 function SceneScriptCard({
+  projectId,
   scene,
   isActive,
   isSaving,
   onFocus,
   onSave,
 }: {
+  projectId: string;
   scene: DetailedScene;
   isActive: boolean;
   isSaving: boolean;
   onFocus: () => void;
-  onSave: (patch: Record<string, unknown>) => Promise<void>;
+  onSave: (patch: Record<string, unknown>) => Promise<boolean>;
 }) {
-  const [displayText, setDisplayText] = useState(scene.displayText);
-  const [ttsText, setTtsText] = useState(scene.ttsText);
-  const [visualPrompt, setVisualPrompt] = useState(scene.visualPrompt);
-  const [durationSec, setDurationSec] = useState(
-    Math.round(scene.targetDurationMs / 1000)
-  );
-  const [motionMode, setMotionMode] = useState(scene.motionMode);
+  const draft = useDraft(`${projectId}/script/${scene.id}`, {
+    displayText: scene.displayText, ttsText: scene.ttsText, visualPrompt: scene.visualPrompt,
+    durationSec: scene.targetDurationMs / 1000, motionMode: scene.motionMode,
+  });
+  const { displayText, ttsText, visualPrompt, durationSec, motionMode } = draft.value;
   const [savedNotice, setSavedNotice] = useState(false);
 
   const handleSave = async () => {
-    await onSave({
+    setSavedNotice(false);
+    const saved = await onSave({
       displayText,
       ttsText,
       visualPrompt,
-      targetDurationMs: durationSec * 1000,
+      targetDurationMs: Math.round(durationSec * 1000),
       motionMode,
     });
+    if (!saved) return;
+    draft.reset();
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 1800);
   };
@@ -1212,7 +1230,7 @@ function SceneScriptCard({
             rows={3}
             value={displayText}
             onFocus={onFocus}
-            onChange={(e) => setDisplayText(e.target.value)}
+            onChange={(e) => draft.update({ displayText: e.target.value })}
             className="aw-input w-full p-3 text-[13px]"
           />
         </div>
@@ -1228,7 +1246,7 @@ function SceneScriptCard({
             rows={3}
             value={ttsText}
             onFocus={onFocus}
-            onChange={(e) => setTtsText(e.target.value)}
+            onChange={(e) => draft.update({ ttsText: e.target.value })}
             className="aw-input w-full p-3 text-[13px]"
           />
         </div>
@@ -1246,7 +1264,7 @@ function SceneScriptCard({
           type="text"
           value={visualPrompt}
           onFocus={onFocus}
-          onChange={(e) => setVisualPrompt(e.target.value)}
+          onChange={(e) => draft.update({ visualPrompt: e.target.value })}
           className="aw-input w-full min-h-[42px] px-3.5 text-[13px]"
         />
       </div>
@@ -1258,9 +1276,10 @@ function SceneScriptCard({
             <input
               type="number"
               min={3}
+              step={0.001}
               max={15}
               value={durationSec}
-              onChange={(e) => setDurationSec(Number(e.target.value) || 6)}
+              onChange={(e) => draft.update({ durationSec: Number(e.target.value) })}
               className="aw-input w-16 min-h-[38px] px-2.5 text-obsidian font-medium tabular-nums-strict"
             />
           </label>
@@ -1269,7 +1288,7 @@ function SceneScriptCard({
             <span>Gerak</span>
             <select
               value={motionMode}
-              onChange={(e) => setMotionMode(e.target.value)}
+              onChange={(e) => draft.update({ motionMode: e.target.value })}
               className="aw-input min-h-[38px] px-3 text-[13px] text-obsidian"
             >
               <option value="i2v">I2V Hero (AI Video)</option>
@@ -1278,13 +1297,16 @@ function SceneScriptCard({
           </label>
         </div>
 
+        {draft.dirty && <button type="button" onClick={draft.reset} className="text-sm underline">
+          {draft.conflict ? "Scene berubah. Buang draf dan muat versi terbaru" : "Buang draf"}
+        </button>}
         <button
           type="button"
           onClick={handleSave}
-          disabled={isSaving}
+          disabled={isSaving || draft.conflict || !draft.dirty || durationSec < 3 || durationSec > 15}
           className="aw-btn-primary min-h-[40px] px-4 text-[13px]"
         >
-          {isSaving ? "Menyimpan..." : savedNotice ? "Tersimpan" : "Simpan scene"}
+          {isSaving ? "Menyimpan..." : savedNotice && !draft.dirty ? "Tersimpan" : "Simpan scene"}
         </button>
       </div>
     </div>
@@ -1292,15 +1314,17 @@ function SceneScriptCard({
 }
 
 function CalloutAndMetadataPanel({
+  projectId,
   scene,
   exportMetadata,
   onUpdateCallouts,
   onUpdateMetadata,
 }: {
+  projectId: string;
   scene: DetailedScene;
   exportMetadata: ExportMetadata;
-  onUpdateCallouts: (callouts: CalloutPin[]) => Promise<void>;
-  onUpdateMetadata: (meta: ExportMetadata) => Promise<void>;
+  onUpdateCallouts: (callouts: CalloutPin[]) => Promise<boolean>;
+  onUpdateMetadata: (meta: ExportMetadata) => Promise<boolean>;
 }) {
   const firstPin: CalloutPin = scene.callouts[0] || {
     id: `c-${scene.id}`,
@@ -1312,16 +1336,14 @@ function CalloutAndMetadataPanel({
     appearAtMs: 1000,
   };
 
-  const [label, setLabel] = useState(firstPin.label);
-  const [sublabel, setSublabel] = useState(firstPin.sublabel || "");
-  const [x, setX] = useState(firstPin.x);
-  const [y, setY] = useState(firstPin.y);
-  const [tiktokCaption, setTiktokCaption] = useState(
-    exportMetadata.tiktokCaption || ""
-  );
-  const [shortsTitle, setShortsTitle] = useState(
-    exportMetadata.shortsTitle || ""
-  );
+  const pin = useDraft(`${projectId}/pin/${scene.id}`, {
+    label: firstPin.label, sublabel: firstPin.sublabel ?? "", x: firstPin.x, y: firstPin.y,
+  });
+  const { label, sublabel, x, y } = pin.value;
+  const metadata = useDraft(`${projectId}/metadata`, {
+    tiktokCaption: exportMetadata.tiktokCaption, shortsTitle: exportMetadata.shortsTitle,
+  });
+  const { tiktokCaption, shortsTitle } = metadata.value;
   const [saving, setSaving] = useState(false);
 
   const savePin = async () => {
@@ -1337,7 +1359,7 @@ function CalloutAndMetadataPanel({
       };
       if (updated.length === 0) updated.push(nextPin);
       else updated[0] = nextPin;
-      await onUpdateCallouts(updated);
+      if (await onUpdateCallouts(updated)) pin.reset();
     } finally {
       setSaving(false);
     }
@@ -1346,11 +1368,11 @@ function CalloutAndMetadataPanel({
   const saveMeta = async () => {
     setSaving(true);
     try {
-      await onUpdateMetadata({
+      if (await onUpdateMetadata({
         ...exportMetadata,
         tiktokCaption,
         shortsTitle,
-      });
+      })) metadata.reset();
     } finally {
       setSaving(false);
     }
@@ -1383,7 +1405,7 @@ function CalloutAndMetadataPanel({
               id="callout-label-input"
               type="text"
               value={label}
-              onChange={(e) => setLabel(e.target.value)}
+              onChange={(e) => pin.update({ label: e.target.value })}
               className="aw-input w-full min-h-[42px] px-3.5 font-medium"
             />
           </div>
@@ -1398,7 +1420,7 @@ function CalloutAndMetadataPanel({
               id="callout-sublabel-input"
               type="text"
               value={sublabel}
-              onChange={(e) => setSublabel(e.target.value)}
+              onChange={(e) => pin.update({ sublabel: e.target.value })}
               className="aw-input w-full min-h-[42px] px-3.5"
             />
           </div>
@@ -1412,7 +1434,7 @@ function CalloutAndMetadataPanel({
               min={12}
               max={85}
               value={x}
-              onChange={(e) => setX(Number(e.target.value))}
+              onChange={(e) => pin.update({ x: Number(e.target.value) })}
               className="w-full mt-1.5 accent-obsidian"
             />
           </label>
@@ -1423,16 +1445,19 @@ function CalloutAndMetadataPanel({
               min={15}
               max={74}
               value={y}
-              onChange={(e) => setY(Number(e.target.value))}
+              onChange={(e) => pin.update({ y: Number(e.target.value) })}
               className="w-full mt-1.5 accent-obsidian"
             />
           </label>
         </div>
 
+        {pin.dirty && <button type="button" className="text-sm underline" onClick={pin.reset}>
+          {pin.conflict ? "Data berubah. Buang draf dan muat versi terbaru" : "Buang draf"}
+        </button>}
         <button
           type="button"
           onClick={savePin}
-          disabled={saving}
+          disabled={saving || pin.conflict || !pin.dirty}
           className="aw-btn-primary min-h-[42px] px-5"
         >
           {saving ? "Menyimpan..." : "Simpan callout scene"}
@@ -1454,7 +1479,7 @@ function CalloutAndMetadataPanel({
             id="meta-tiktok-caption"
             rows={2}
             value={tiktokCaption}
-            onChange={(e) => setTiktokCaption(e.target.value)}
+            onChange={(e) => metadata.update({ tiktokCaption: e.target.value })}
             className="aw-input w-full p-3"
           />
         </div>
@@ -1469,14 +1494,17 @@ function CalloutAndMetadataPanel({
             id="meta-shorts-title"
             type="text"
             value={shortsTitle}
-            onChange={(e) => setShortsTitle(e.target.value)}
+            onChange={(e) => metadata.update({ shortsTitle: e.target.value })}
             className="aw-input w-full min-h-[42px] px-3.5"
           />
         </div>
+        {metadata.dirty && <button type="button" className="text-sm underline" onClick={metadata.reset}>
+          {metadata.conflict ? "Data berubah. Buang draf dan muat versi terbaru" : "Buang draf"}
+        </button>}
         <button
           type="button"
           onClick={saveMeta}
-          disabled={saving}
+          disabled={saving || metadata.conflict || !metadata.dirty}
           className="aw-btn-neutral min-h-[42px] px-5"
         >
           Perbarui metadata export

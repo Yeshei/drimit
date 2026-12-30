@@ -8,7 +8,6 @@ export type StudioTab = "queue" | "studio" | "style_bible" | "assets" | "setting
 interface TopShellProps {
   activeTab: StudioTab;
   onSelectTab: (tab: StudioTab) => void;
-  isMockMode: boolean;
   latestEventMessage: string | null;
   onOpenNewTopic: () => void;
   activeProjectCount: number;
@@ -30,7 +29,6 @@ const NAV_ITEMS: Array<{ id: StudioTab; label: string }> = [
 export function TopShell({
   activeTab,
   onSelectTab,
-  isMockMode,
   latestEventMessage,
   onOpenNewTopic,
   activeProjectCount,
@@ -63,12 +61,10 @@ export function TopShell({
           <button
             type="button"
             onClick={() => onSelectTab("queue")}
-            aria-label="Kembali ke Antrean DRIMIT"
+            title="Kembali ke Antrean"
             className="flex items-center gap-2.5 rounded-[14px] py-1 pr-2 hover:opacity-85 transition-opacity"
           >
-            <span className="w-9 h-9 rounded-[12px] bg-obsidian text-snow font-semibold text-[16px] flex items-center justify-center shrink-0">
-              D
-            </span>
+            <span aria-hidden="true" className="w-9 h-9 rounded-[12px] bg-obsidian text-snow font-semibold text-[16px] flex items-center justify-center shrink-0 before:content-['D']" />
             <span className="font-semibold text-[18px] tracking-[-0.02em] text-obsidian">
               drimit
             </span>
@@ -108,20 +104,13 @@ export function TopShell({
           <button
             type="button"
             onClick={() => onSelectTab("settings")}
-            title="Atur mode Dry-Run atau Live API di Settings"
-            className={`hidden xl:inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-[12px] text-[12px] font-medium transition-colors ${
-              isMockMode
-                ? "bg-paper text-graphite border border-cloud hover:border-mist"
-                : "bg-ember text-obsidian font-semibold"
-            }`}
+            title="Atur tarif simulasi"
+            className="hidden xl:inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-[12px] text-[12px] font-medium bg-paper text-graphite border border-cloud hover:border-mist"
           >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isMockMode ? "bg-steel" : "bg-obsidian"
-              }`}
+            <span className="w-1.5 h-1.5 rounded-full bg-steel"
               aria-hidden="true"
             />
-            {isMockMode ? "Dry-Run ($0)" : "Live API"}
+            Simulasi · $0
           </button>
 
           {userEmail ? (
@@ -287,7 +276,7 @@ export function TopShell({
               }}
               className="aw-btn-neutral min-h-[42px] px-3.5 text-[13px]"
             >
-              {isMockMode ? "Dry-Run ($0)" : "Live API"}
+              Simulasi · $0
             </button>
           </div>
         </div>
