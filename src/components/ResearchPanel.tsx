@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { auth } from "@/lib/firebase";
+import { useGemini } from "./GeminiSession";
 import { reviewIsCurrent } from "@/lib/review";
 import type { EditorialResearch, ResearchResult, ResearchSource } from "@/types/studio";
 import { StudioDialog } from "./StudioDialog";
@@ -90,6 +90,7 @@ export function ResearchPanel({
   canEdit,
   onSave,
 }: Props) {
+  const { personal, post, vault } = useGemini();
   const [provider, setProvider] = useState<{ enabled: boolean; model: string | null }>();
   const [keyword, setKeyword] = useState(topic);
   const [language, setLanguage] = useState("id");
@@ -106,7 +107,11 @@ export function ResearchPanel({
   const allAccepted = approvals.length === 6 && approvals.filter(Boolean).length === 6;
   const failed = result?.scenes.some((scene) => !scene.supported);
   const canGenerate =
-    !!provider?.enabled && sources.length >= 2 && canEdit && !editorDirty && !busy;
+    (personal || (vault !== "loading" && !!provider?.enabled)) &&
+    sources.length >= 2 &&
+    canEdit &&
+    !editorDirty &&
+    !busy;
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/intelligence", { cache: "no-store", signal: controller.signal })
@@ -152,16 +157,8 @@ export function ResearchPanel({
       if (action === "generate") {
         if (!canGenerate) return;
         setBusy("generate");
-        const token = await auth.currentUser?.getIdToken();
-        if (!token) throw new Error("Masuk dengan Google untuk menjalankan riset.");
-        const response = await fetch("/api/intelligence", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-          body: JSON.stringify({ topic, sources }),
-          signal: AbortSignal.timeout(96000),
-        });
+        const response = await post("intelligence", { topic, sources });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Riset gagal.");
         work.update({ candidate: data, approvals: [], revision });
       } else if (action === "replace" && allAccepted && !failed && !stale) {
         setBusy("save");
@@ -187,11 +184,13 @@ export function ResearchPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-xl text-obsidian">Riset & naskah</h2>
           <span className="aw-badge-paper">
-            {!provider
-              ? "Memeriksa server…"
-              : provider.enabled
-                ? "Gemini · " + provider.model
-                : "Gemini belum terhubung"}
+            {personal
+              ? "Gemini · Key pribadi"
+              : !provider
+                ? "Memeriksa server…"
+                : provider.enabled
+                  ? "Gemini · " + provider.model
+                  : "Gemini belum terhubung"}
           </span>
         </div>
         {!canEdit && (
@@ -362,7 +361,7 @@ export function ResearchPanel({
             </button>
             <p className="text-xs text-steel">
               Dua permintaan Gemini dapat dikenai biaya di luar batas simulasi.{" "}
-              {provider?.enabled === false && "Konfigurasi server diperlukan."}
+              {!personal && provider?.enabled === false && "Tambahkan key pribadi di Settings."}
             </p>
           </fieldset>
         )}
@@ -506,11 +505,16 @@ export function ResearchPanel({
             </h2>
             <p className="text-sm text-steel">
               {confirm === "generate"
-                ? "Judul proyek dan kutipan terpilih akan dikirim ke Gemini untuk penulisan dan pemeriksaan. Hingga dua permintaan dapat dikenai biaya oleh provider, termasuk jika usulan ditolak. Batas simulasi tidak berlaku."
+                ? "Judul proyek, judul sumber dan kutipan terpilih akan dikirim ke Gemini untuk penulisan dan pemeriksaan. Hingga dua permintaan dapat dikenai biaya oleh provider, termasuk jika usulan ditolak. Batas simulasi tidak berlaku."
                 : candidate
                   ? "Enam scene, hook, pin, dan caption saat ini akan diganti. Naskah baru masih perlu persetujuan Gate 1."
                   : "Simpan persetujuan editor atas perubahan teks. Pemeriksaan AI tidak dijalankan ulang."}
             </p>
+            {confirm === "generate" && (
+              <p className="text-sm font-medium">
+                {personal ? "Menggunakan key pribadi." : "Menggunakan key server."}
+              </p>
+            )}
             <div className="dialog-actions flex flex-wrap gap-2 justify-end">
               <button className={secondary} type="button" onClick={() => setConfirm(null)}>
                 Batal

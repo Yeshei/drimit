@@ -42,6 +42,7 @@ import {
   type StoredScene,
 } from "@/lib/firestore-studio";
 import { TopShell, type StudioTab } from "./TopShell";
+import { GeminiSession } from "./GeminiSession";
 import { EditorDrafts } from "./EditorDrafts";
 import { NewTopicModal } from "./NewTopicModal";
 import {
@@ -394,6 +395,7 @@ export function BedahStudioApp() {
     return {
       project: {
         id: activeProjectDoc.id,
+        mediaRevision: activeProjectDoc.updatedAt,
         revision: activeProjectDoc.updatedAt + "/" + providerSettings.updatedAt,
         title: activeProjectDoc.title,
         selectedHook: activeProjectDoc.selectedHook,
@@ -424,6 +426,7 @@ export function BedahStudioApp() {
             id: sb.id,
             name: sb.name,
             lightingPrompt: sb.lightingPrompt,
+            cameraRules: sb.cameraRules,
             negativePrompt: sb.negativePrompt,
           }
         : null,
@@ -638,6 +641,7 @@ export function BedahStudioApp() {
       />
 
       <EditorDrafts key={user?.uid ?? "guest"}>
+      <GeminiSession uid={user?.uid}>
       <main id="main-content" className="flex-1">
         {firestoreError && (
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-6">
@@ -736,6 +740,7 @@ export function BedahStudioApp() {
           />
         )}
       </main>
+      </GeminiSession>
       </EditorDrafts>
 
       <footer className="w-full bg-snow border-t border-cloud mt-16">

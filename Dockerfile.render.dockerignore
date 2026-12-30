@@ -1,0 +1,9 @@
+*
+!server.mjs
+!firebase-applet-config.json
+!server/
+!server/**
+!out/
+!out/**
+.env*
+**/.env*

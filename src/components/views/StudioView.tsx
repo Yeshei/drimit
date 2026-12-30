@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { ProductionPanel } from "../ProductionPanel";
 import { ResearchPanel } from "../ResearchPanel";
 import { reviewIsCurrent } from "@/lib/review";
 import type { ResearchResult } from "@/types/studio";
@@ -49,6 +50,7 @@ export interface ProjectDetailBundle {
   project: {
     id: string;
     revision: string;
+    mediaRevision: string;
     title: string;
     selectedHook: string;
     formatType: string;
@@ -75,6 +77,7 @@ export interface ProjectDetailBundle {
     id: string;
     name: string;
     lightingPrompt: string;
+    cameraRules: string;
     negativePrompt: string;
   } | null;
   scenes: DetailedScene[];
@@ -200,6 +203,8 @@ export function StudioView({
   };
   const research = knowledgePack?.research;
   const needsReview = research && !reviewIsCurrent(research, scenes);
+  const canProduce = project.currentStage === "done" && project.hasFinalExport &&
+    canResearch && scenes.length > 0 && !pendingDrafts && !needsReview && !pending;
   const blocked = needsReview ? "Periksa kembali naskah yang berubah di tab Riset."
     : reviewRevision !== project.revision
     ? "Proyek atau tarif berubah. Tutup dan tinjau ulang sebelum konfirmasi."
@@ -416,12 +421,15 @@ export function StudioView({
               </button>
             ) : (
               <span className="aw-badge-ember inline-flex items-center px-4 py-2.5 text-[13px]">
-                {project.hasFinalExport ? "Simulasi selesai · JSON" : "Menunggu tinjauan"}
+                {project.hasFinalExport ? "Storyboard selesai" : "Menunggu tinjauan"}
               </span>
             )}
           </div>
         </div>
 
+        {canProduce && (
+          <a className="aw-btn-primary px-5 min-h-11" href="#production">Buka produksi MP4</a>
+        )}
         {/* 6-Agent Monochrome Progress Bar */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-cloud">
           {AGENT_ROSTER.map((ag, idx) => {
@@ -906,6 +914,10 @@ export function StudioView({
         </div>
       </section>
 
+      {canProduce && (
+        <ProductionPanel key={project.id + project.mediaRevision} bundle={bundle} />
+      )}
+
       {/* Bottom Operations Deck */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Card 1: Agent Activity Log */}
@@ -1056,7 +1068,7 @@ export function StudioView({
                 Draf publikasi
               </h2>
               <p className="text-[13px] text-mist leading-snug">
-                Periksa naskah dan caption. Unduhan simulasi tidak menyertakan video atau audio.
+                JSON berisi storyboard. Buat video terpisah di panel produksi setelah Gate 3.
               </p>
             </div>
           </div>
@@ -1162,7 +1174,7 @@ export function StudioView({
             ? "Buat ilustrasi SVG untuk setiap scene. Tinjau dan setujui masing-masing di Gate 2."
             : gateModal === "gate_2"
             ? `Simulasikan ${i2vCount} klip I2V dan ${stillCount} gambar 2.5D. Preview tanpa suara. Tidak ada tagihan.`
-            : "Finalisasi storyboard JSON, caption dan sampul SVG. Video dan audio belum tersedia."
+            : "Finalisasi storyboard JSON, caption dan sampul SVG. Setelah ini kamu bisa menyiapkan media dan merender MP4."
         }
         estimate={
           gateModal === "gate_1"

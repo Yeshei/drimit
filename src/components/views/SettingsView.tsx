@@ -1,5 +1,6 @@
 "use client";
 
+import { KeySettings } from "../GeminiSession";
 import React, { useState } from "react";
 import type { ProviderEntry } from "@/lib/firestore-studio";
 
@@ -60,10 +61,11 @@ export function SettingsView({
           Settings & kontrol biaya
         </h1>
         <p className="text-[16px] text-steel">
-          Nama model dan tarif hanya untuk menghitung estimasi. Jangan masukkan API key.
+          Masukkan key hanya di panel Gemini. Tabel tarif di bawah untuk estimasi simulasi.
         </p>
       </section>
 
+      <KeySettings />
       {notice && (
         <div
           role="status"
@@ -75,10 +77,10 @@ export function SettingsView({
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="aw-card p-7 space-y-4">
-          <span className="aw-badge-paper">Visual & ekspor · simulasi</span>
+          <span className="aw-badge-paper">Produksi MP4</span>
           <h2 className="text-[20px] font-semibold text-obsidian">Riset dan produksi</h2>
           <p className="text-[14px] text-steel">
-            Gemini dapat diaktifkan di server untuk tab Riset. Permintaan AI ditagih terpisah oleh provider. Produksi video dan narasi masih dalam simulasi.
+            Setelah Gate 3, unggah gambar dan narasi sendiri atau gunakan key pribadi untuk membuatnya. Batas simulasi tidak membatasi biaya Gemini.
           </p>
         </div>
 
