@@ -1,5 +1,6 @@
 import { createVault, validKey } from "./vault.mjs";
 import { generateMedia } from "./media.mjs";
+import { searchPublications } from "./publications.mjs";
 import { render } from "./render.mjs";
 import { research, RequestError } from "./intelligence.mjs";
 
@@ -62,10 +63,11 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
   let rendering = false;
   return async function handle(req, res) {
     const path = req.url.split("?")[0];
+    const sources = path === "/api/sources";
     const account = path === "/api/gemini-key";
     const media = path === "/api/media";
     const video = path === "/api/render";
-    if (req.method === "GET" && !media && !video && !account)
+    if (req.method === "GET" && path === "/api/intelligence")
       return send(res, 200, { enabled, model: enabled ? config.model : null });
     if (account && !vault && req.method === "GET") return send(res, 200, { available: false });
     if (account && !vault) return send(res, 503, { error: "Penyimpanan akun belum diaktifkan." });
@@ -79,7 +81,8 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
       return send(res, 400, { error: "Format key pribadi tidak valid." });
     if (media && !personal && !saved)
       return send(res, 403, { error: "Tambahkan key pribadi di Settings." });
-    if (!account && !video && !saved && !personal && !enabled)
+    const useServerKey = !account && !video && !sources && !saved && !personal;
+    if (useServerKey && !enabled)
       return send(res, 503, { error: "Gemini belum dikonfigurasi di server." });
     if (req.method !== "GET" && req.headers["content-type"]?.split(";")[0] !== "application/json")
       return send(res, 415, { error: "Kirim JSON." });
@@ -91,16 +94,24 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
     ]);
     try {
       const uid = await authenticate(req.headers.authorization, firebase, request, signal);
-      if (!account && !video && !saved && !personal && !allowed.has(uid))
+      if (useServerKey && !allowed.has(uid))
         throw new RequestError(403, "Akun ini belum diizinkan menggunakan Gemini.");
       const now = Date.now();
       if (account && req.method === "GET") {
         const store = await vault(uid, signal);
         return send(res, 200, { version: store.version });
       }
-      const category = account ? "account" : video ? "render" : media ? "media" : "research";
+      const category = sources
+        ? "sources"
+        : account
+          ? "account"
+          : video
+            ? "render"
+            : media
+              ? "media"
+              : "research";
       const bucket = category + "/" + uid;
-      const limit = media ? 24 : 6;
+      const limit = sources ? 12 : media ? 24 : 6;
       for (const [id, values] of attempts) if (now - values.at(-1) >= 3600000) attempts.delete(id);
       const recent = (attempts.get(bucket) ?? []).filter((t) => now - t < 3600000);
       if (active.has(uid) || recent.length >= limit || (video && rendering))
@@ -113,6 +124,7 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
       attempts.set(bucket, [...recent, now]);
       try {
         const input = await body(req, video ? 30 * 1024 * 1024 : 32768);
+        if (sources) return send(res, 200, await searchPublications(input, signal, request));
         if (account) {
           const store = await vault(uid, signal);
           const status =

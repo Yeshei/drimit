@@ -104,6 +104,10 @@ export async function discoverSources(
   topic: string,
   signal: AbortSignal,
   request: typeof fetch = fetch,
+  publications?: (
+    query: string,
+    signal: AbortSignal,
+  ) => Promise<{ sources: ResearchSource[]; partial: boolean }>,
 ) {
   signal.throwIfAborted();
   const terms = words(topic);
@@ -113,7 +117,12 @@ export async function discoverSources(
   let failed = false;
   async function lookup(query: string, language: Language) {
     try {
-      return await search(query, language, signal, request);
+      return await search(
+        query,
+        language,
+        AbortSignal.any([signal, AbortSignal.timeout(4500)]),
+        request,
+      );
     } catch {
       signal.throwIfAborted();
       failed = true;
@@ -157,15 +166,30 @@ export async function discoverSources(
       return;
     chosen.push(row);
   }
-  if (anchor) {
-    add(anchor);
-    // Related articles avoid filling the shortlist with unrelated titles sharing a keyword.
-    const name = anchor.source.title;
-    const translated = anchor.translation;
-    const [related, foreign] = await Promise.all([
-      lookup("morelike:" + name, language),
-      translated ? lookup("morelike:" + translated, language === "id" ? "en" : "id") : [],
-    ]);
+  // The language link supplies an English subject without a paid translation call.
+  // A public API outage must not prevent discovery through the other providers.
+  const subject = (language === "id" ? anchor?.translation : anchor?.source.title) || queries[0];
+  async function findPublications() {
+    if (!publications) return [];
+    try {
+      const result = await publications(subject, signal);
+      if (result.partial) failed = true;
+      return result.sources;
+    } catch {
+      signal.throwIfAborted();
+      failed = true;
+      return [];
+    }
+  }
+  const translated = anchor?.translation;
+  const [papers, related, foreign] = await Promise.all([
+    findPublications(),
+    anchor ? lookup("morelike:" + anchor.source.title, language) : [],
+    translated ? lookup("morelike:" + translated, language === "id" ? "en" : "id") : [],
+  ]);
+  if (anchor) add(anchor);
+  for (const source of papers) add({ source });
+  if (anchor && chosen.length < 4) {
     const context = words(anchor.source.excerpt).filter((word) => word.length >= 5);
     function scoreRelated(row: Article) {
       const { title, excerpt } = row.source;
@@ -197,7 +221,7 @@ export async function discoverSources(
   if (chosen.length < 2)
     throw new Error(
       failed
-        ? "Pencarian Wikipedia terganggu. Coba lagi. Gemini belum dipanggil."
+        ? "Pencarian terganggu dan sumber belum cukup. Coba lagi. Gemini belum dipanggil."
         : "Belum ditemukan dua artikel yang relevan. Coba kata kunci yang lebih singkat atau pilih sumber sendiri. Gemini belum dipanggil.",
     );
   return chosen.map((row) => row.source);

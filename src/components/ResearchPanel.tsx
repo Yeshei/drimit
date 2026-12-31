@@ -47,6 +47,25 @@ function WikipediaCredit() {
   );
 }
 
+function sourceLabel(url: string) {
+  const host = URL.parse(url)?.hostname;
+  switch (host) {
+    case "doi.org":
+      return "DOI";
+    case "dspace.mit.edu":
+      return "Repositori MIT";
+    case "science.nasa.gov":
+      return "NASA Science";
+    case "news.berkeley.edu":
+      return "Berkeley News";
+    case "id.wikipedia.org":
+    case "en.wikipedia.org":
+      return "Wikipedia";
+    default:
+      return host;
+  }
+}
+
 function SourceLink({ source }: { source: ResearchSource }) {
   if (!source || !/^https:\/\//i.test(source.url)) return <span>Sumber tidak tersedia</span>;
   return (
@@ -146,15 +165,26 @@ export function ResearchPanel({
           discovery.current = controller;
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
           try {
-            selected = await discoverSources(retryQuery?.trim() || topic, signal);
+            selected = await discoverSources(
+              retryQuery?.trim() || topic,
+              signal,
+              fetch,
+              async (query, searchSignal) => {
+                const response = await post("sources", { query }, searchSignal);
+                return response.json();
+              },
+            );
             signal.throwIfAborted();
+            if (selected.every((source) => sourceLabel(source.url) === "Wikipedia")) {
+              setMessage(
+                "Hanya sumber Wikipedia yang tersedia untuk usulan ini. Periksa kembali kutipan sebelum menerapkan naskah.",
+              );
+            }
           } catch (error) {
             if (controller.signal.aborted) return;
             setRetryQuery(retryQuery ?? topic);
             if (signal.aborted)
-              throw new Error(
-                "Wikipedia terlalu lama merespons. Coba lagi. Gemini belum dipanggil.",
-              );
+              throw new Error("Pencarian terlalu lama. Coba lagi. Gemini belum dipanggil.");
             throw error;
           } finally {
             discovery.current = null;
@@ -208,8 +238,9 @@ export function ResearchPanel({
         {!candidate && (
           <fieldset className="space-y-4 min-w-0" disabled={!!busy}>
             <p className="text-sm text-steel">
-              Agen mencari 2–4 artikel Wikipedia untuk “{topic}”, lalu Gemini menyusun naskah enam
-              scene. Kamu bisa memeriksa kutipan sebelum menerapkannya.
+              Agen memilih 2–4 sumber untuk “{topic}” dari jurnal, publikasi universitas, NASA
+              Science, dan Wikipedia. Gemini menyusun enam scene dengan kutipan yang bisa kamu
+              periksa.
             </p>
             {retryQuery !== null && (
               <label className="block space-y-2 text-sm">
@@ -402,7 +433,9 @@ export function ResearchPanel({
         )}
         {busy === "discover" && (
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span role="status">Mencari artikel yang relevan di Wikipedia…</span>
+            <span role="status">
+              Menelusuri jurnal, publikasi kampus, NASA Science, dan Wikipedia…
+            </span>
             <button type="button" className="underline" onClick={() => discovery.current?.abort()}>
               Batalkan pencarian
             </button>
@@ -431,6 +464,23 @@ export function ResearchPanel({
               : "Ditinjau editor."}{" "}
             Pemeriksaan AI menggunakan kutipan terpilih.
           </p>
+          <details className="aw-subtle-panel p-4 text-sm">
+            <summary className="font-semibold cursor-pointer">
+              Sumber riset ({result.sources.length})
+            </summary>
+            {result.sources.map((source, index) => (
+              <div key={source.url} className="mt-4 space-y-1 break-words">
+                <p className="text-xs text-steel">
+                  {index + 1}. {sourceLabel(source.url)} ·{" "}
+                  {result.scenes.some((scene) => scene.source === index + 1)
+                    ? "Dikutip"
+                    : "Bahan bacaan"}
+                </p>
+                <SourceLink source={source} />
+                <p>{source.excerpt}</p>
+              </div>
+            ))}
+          </details>
           {result.sources.some((s) => /^https:\/\/(id|en)\.wikipedia\.org\//.test(s.url)) && (
             <WikipediaCredit />
           )}
@@ -455,6 +505,7 @@ export function ResearchPanel({
                 <blockquote className="border-l-2 border-ember pl-3 text-steel">
                   “{s.evidence}”
                   <div className="mt-1">
+                    {sourceLabel(result.sources[s.source - 1]?.url)} ·{" "}
                     <SourceLink source={result.sources[s.source - 1]} />
                   </div>
                 </blockquote>
@@ -521,7 +572,10 @@ export function ResearchPanel({
                   type="button"
                   className={secondary}
                   disabled={!!busy}
-                  onClick={() => work.update({ candidate: null, revision: "", approvals: [] })}
+                  onClick={() => {
+                    setMessage("");
+                    work.update({ candidate: null, revision: "", approvals: [] });
+                  }}
                 >
                   {candidate ? "Tolak usulan" : "Ulangi tinjauan"}
                 </button>
@@ -548,7 +602,7 @@ export function ResearchPanel({
             </h2>
             <p className="text-sm text-steel">
               {confirm === "automatic" &&
-                `Agen akan mencari “${retryQuery?.trim() || topic}” di Wikipedia bahasa Indonesia atau Inggris. Jika ditemukan minimal dua artikel, agen akan melanjutkan ke Gemini. `}
+                `Agen akan mengirim kata kunci untuk “${retryQuery?.trim() || topic}” ke Wikipedia, Crossref, MIT, Berkeley News, dan NASA Science. Jika ditemukan minimal dua sumber, agen akan melanjutkan ke Gemini. `}
               {confirm !== "replace"
                 ? "Judul proyek, judul sumber dan kutipan terpilih akan dikirim ke Gemini untuk penulisan dan pemeriksaan. Hingga dua permintaan dapat dikenai biaya oleh provider, termasuk jika usulan ditolak. Batas simulasi tidak berlaku."
                 : candidate

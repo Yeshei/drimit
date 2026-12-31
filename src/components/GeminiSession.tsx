@@ -14,7 +14,7 @@ type Session = {
   update: (key: string | null) => Promise<void>;
   warning?: string;
   post: (
-    path: "intelligence" | "media" | "render",
+    path: "sources" | "intelligence" | "media" | "render",
     body: object,
     signal?: AbortSignal,
   ) => Promise<Response>;
@@ -79,7 +79,7 @@ export function GeminiSession({ uid, children }: { uid?: string; children: React
   }
   async function post(path: Parameters<Session["post"]>[0], body: object, signal?: AbortSignal) {
     const headers: Record<string, string> = {};
-    if (path !== "render") {
+    if (path !== "render" && path !== "sources") {
       if (key) headers["X-Drimit-Key"] = key;
       else if (version) headers["X-Drimit-Version"] = version;
     }

@@ -37,17 +37,30 @@ For server-funded research only, set all three variables in the server process o
 | `DRIMIT_GEMINI_MODEL` | Model ID starting with `gemini-` that supports `generateContent` with `responseJsonSchema`. Omit the `models/` prefix. |
 | `DRIMIT_AI_UIDS` | Comma-separated Firebase Authentication UIDs of editors allowed to use the shared research key |
 
-A GET to `/api/intelligence` reports configuration and model only. It does not check provider connectivity. Each POST validates the Firebase ID token with Google and checks the UID. Use HTTPS in production. The process allows one active job per UID and one render at a time. Hourly limits per UID are six research attempts, six renders, six credential changes and 24 media requests. This limit resets on restart and is local to each instance. Each confirmed generation can make **up to two billable Gemini calls**, even when review fails or an editor rejects the proposal. Set provider quotas before enabling access. DRIMIT does not measure or enforce the actual provider bill.
+A GET to `/api/intelligence` reports configuration and model only. It does not check provider connectivity. Each POST validates the Firebase ID token with Google and checks the UID. Use HTTPS in production. The process allows one active job per UID and one render at a time. Hourly limits per UID are 12 publication searches, six research attempts, six renders, six credential changes and 24 media requests. This limit resets on restart and is local to each instance. Each confirmed generation can make **up to two billable Gemini calls**, even when review fails or an editor rejects the proposal. Set provider quotas before enabling access. DRIMIT does not measure or enforce the actual provider bill.
 
 ## Editorial workflow
 
-1. Create a topic and open **Studio → Riset** at Gate 1. Choose **Cari sumber & buat naskah** and confirm **Mulai riset**. The browser searches Indonesian and English Wikipedia using title keywords and related article names, without sending account credentials or the Gemini key. It ranks and deduplicates introductory extracts, including linked translations. If fewer than two articles qualify, the flow stops before calling Gemini. Retry with shorter search terms without changing the project title. Topic matching is heuristic and different Wikipedia pages do not constitute independent verification.
+1. Create a topic and open **Studio → Riset** at Gate 1. Choose **Cari sumber & buat naskah** and confirm **Mulai riset**. The browser searches Indonesian and English Wikipedia and uses the English article title when available to search for publications. A signed-in request to `POST /api/sources` sends only the subject to four public search APIs. These calls require no additional provider keys. DRIMIT selects 2–4 references, keeping the main Wikipedia article for context when available and prioritizing the new sources over related Wikipedia pages. If fewer than two sources qualify, the flow stops before calling Gemini. Retry with shorter search terms, including English keywords, without changing the project title.
 2. Alternatively, expand **Pilih sumber sendiri (opsional)** and choose 2–4 articles or provide HTTPS links and excerpts of 60–2,000 characters. Manual URLs are never fetched by the server. Confirm **Buat naskah AI**. Both flows send the topic, reference titles and excerpts to Gemini. The writer proposes six scenes with Indonesian screen text, narration, visual prompts and supporting quotes. The server checks each quote against the selected excerpt after normalizing whitespace. A second request to the same model evaluates support. This cannot establish the accuracy of the original source or replace editorial judgment.
 3. Compare the proposal with the current script, follow each source link and review all six scenes. Reject the proposal to revise sources. Unsupported scenes block application. Confirming replacement saves the proposal and review in one Firestore transaction and resets visual approvals. A conflicting revision requires a fresh review. Later screen text or narration edits require manual reapproval in Riset without another AI call.
 4. Gate 1 generates simulated SVG keyframes. Review each scene individually. Gate 2 requires all approvals. Regenerating a frame reopens review. Script changes return to Gate 1.
 5. Review caption, pins, timing and safe zones. Gate 3 marks the storyboard complete. Download JSON and SVG separately. JSON includes source links, claims, evidence and review time for applied proposals. Changes invalidate the current export.
 
 The optional template path remains available without Gemini. Treat placeholders and sample claims as unverified. Settings and gate estimates simulate research, assets, regeneration, video units, narration and SFX. The simulated project cap excludes real Gemini usage.
+
+### Automatic reference coverage
+
+| Search index | Material supplied to the writer |
+| --- | --- |
+| [Crossref](https://api.crossref.org/works) | Abstracts of records classified as journal articles, linked by DOI |
+| [MIT DSpace](https://dspace.mit.edu/) | Abstracts of university repository items, including theses |
+| [Berkeley News](https://news.berkeley.edu/) | Public article excerpts from UC Berkeley |
+| [NASA Science](https://science.nasa.gov/) | Public science article excerpts |
+
+Each search has a timeout and limits the size of the response. The server queries fixed endpoints without forwarding Firebase credentials or Gemini keys. It never follows links found in search results. The server filters short or unrelated excerpts, normalizes markup and removes duplicates by DOI, URL, title or matching opening text. Discovery can continue with the remaining sources during an outage, including Wikipedia alone.
+
+Open **Sumber riset** to compare excerpts with the linked originals. **Dikutip** identifies sources actually used by a scene. **Bahan bacaan** marks additional context. Matching is heuristic. A repository entry, news item or DOI alone does not establish peer review or independence. Gemini sees excerpts only, which may be truncated. Check the original before publishing.
 
 ## Produce the MP4
 
