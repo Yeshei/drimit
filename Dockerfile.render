@@ -1,0 +1,11 @@
+# Build the static site with Node 24 and npm run build before building this image.
+FROM node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY server.mjs firebase-applet-config.json ./
+COPY server ./server
+COPY out ./out
+USER node
+EXPOSE 8080
+CMD ["node", "server.mjs"]

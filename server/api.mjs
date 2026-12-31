@@ -1,3 +1,6 @@
+import { createVault, validKey } from "./vault.mjs";
+import { generateMedia } from "./media.mjs";
+import { render } from "./render.mjs";
 import { research, RequestError } from "./intelligence.mjs";
 
 function send(res, status, data) {
@@ -7,12 +10,12 @@ function send(res, status, data) {
   });
   res.end(JSON.stringify(data));
 }
-async function body(req) {
+async function body(req, limit) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 32768) throw new RequestError(413, "Materi terlalu panjang.");
+    if (size > limit) throw new RequestError(413, "Materi terlalu panjang.");
     chunks.push(chunk);
   }
   try {
@@ -53,36 +56,86 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
       .filter(Boolean),
   );
   const enabled = Boolean(config.key && /^gemini-[a-z0-9.-]+$/.test(config.model) && allowed.size);
+  const vault = createVault(firebase, env, request);
   const active = new Set();
   const attempts = new Map();
+  let rendering = false;
   return async function handle(req, res) {
-    if (req.method === "GET")
+    const path = req.url.split("?")[0];
+    const account = path === "/api/gemini-key";
+    const media = path === "/api/media";
+    const video = path === "/api/render";
+    if (req.method === "GET" && !media && !video && !account)
       return send(res, 200, { enabled, model: enabled ? config.model : null });
-    if (req.method !== "POST") return send(res, 405, { error: "Metode tidak tersedia." });
-    if (!enabled) return send(res, 503, { error: "Gemini belum dikonfigurasi di server." });
-    if (req.headers["content-type"]?.split(";")[0] !== "application/json")
+    if (account && !vault && req.method === "GET") return send(res, 200, { available: false });
+    if (account && !vault) return send(res, 503, { error: "Penyimpanan akun belum diaktifkan." });
+    if (account ? !["GET", "PUT", "DELETE"].includes(req.method) : req.method !== "POST")
+      return send(res, 405, { error: "Metode tidak tersedia." });
+    let personal = req.headers["x-drimit-key"];
+    const saved = req.headers["x-drimit-version"];
+    if (saved !== undefined && (!/^\d+$/.test(saved) || personal !== undefined || !vault))
+      return send(res, 409, { error: "Periksa key akun di Settings." });
+    if (personal !== undefined && !validKey(personal))
+      return send(res, 400, { error: "Format key pribadi tidak valid." });
+    if (media && !personal && !saved)
+      return send(res, 403, { error: "Tambahkan key pribadi di Settings." });
+    if (!account && !video && !saved && !personal && !enabled)
+      return send(res, 503, { error: "Gemini belum dikonfigurasi di server." });
+    if (req.method !== "GET" && req.headers["content-type"]?.split(";")[0] !== "application/json")
       return send(res, 415, { error: "Kirim JSON." });
     const disconnect = new AbortController();
     res.once("close", () => disconnect.abort());
-    const signal = AbortSignal.any([disconnect.signal, AbortSignal.timeout(90000)]);
+    const signal = AbortSignal.any([
+      disconnect.signal,
+      AbortSignal.timeout(video ? 180000 : 90000),
+    ]);
     try {
       const uid = await authenticate(req.headers.authorization, firebase, request, signal);
-      if (!allowed.has(uid))
+      if (!account && !video && !saved && !personal && !allowed.has(uid))
         throw new RequestError(403, "Akun ini belum diizinkan menggunakan Gemini.");
-      const input = await body(req);
       const now = Date.now();
-      const recent = (attempts.get(uid) || []).filter((t) => now - t < 3600000);
-      if (active.has(uid) || recent.length >= 6)
+      if (account && req.method === "GET") {
+        const store = await vault(uid, signal);
+        return send(res, 200, { version: store.version });
+      }
+      const category = account ? "account" : video ? "render" : media ? "media" : "research";
+      const bucket = category + "/" + uid;
+      const limit = media ? 24 : 6;
+      for (const [id, values] of attempts) if (now - values.at(-1) >= 3600000) attempts.delete(id);
+      const recent = (attempts.get(bucket) ?? []).filter((t) => now - t < 3600000);
+      if (active.has(uid) || recent.length >= limit || (video && rendering))
         throw new RequestError(
           429,
-          "Tunggu proses sebelumnya atau coba lagi nanti. Batas 6 permintaan per jam per server.",
+          "Server sibuk atau batas " + limit + " permintaan per jam tercapai. Coba lagi nanti.",
         );
       active.add(uid);
-      attempts.set(uid, [...recent, now]);
+      if (video) rendering = true;
+      attempts.set(bucket, [...recent, now]);
       try {
-        const output = await research(input, config, signal, request);
-        return send(res, 200, output);
+        const input = await body(req, video ? 30 * 1024 * 1024 : 32768);
+        if (account) {
+          const store = await vault(uid, signal);
+          const status =
+            req.method === "PUT"
+              ? await store.save(input?.key, input?.version)
+              : await store.remove(input?.version);
+          return send(res, 200, status);
+        }
+        if (video) {
+          const mp4 = await render(input, signal);
+          res.writeHead(200, {
+            "Content-Type": "video/mp4",
+            "Content-Length": mp4.length,
+            "Cache-Control": "private, no-store",
+          });
+          return res.end(mp4);
+        }
+        if (saved) personal = await (await vault(uid, signal)).read(saved);
+        if (media) return send(res, 200, await generateMedia(input, personal, signal, request));
+        const credentials = personal ? { key: personal, model: "gemini-3.1-flash-lite" } : config;
+        return send(res, 200, await research(input, credentials, signal, request));
       } finally {
+        if (video) rendering = false;
         active.delete(uid);
       }
     } catch (error) {

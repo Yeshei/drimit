@@ -114,7 +114,7 @@ export function QueueView({
               Ringkasan studio
             </span>
             <span className="aw-badge-paper">
-              Visual simulasi
+              Storyboard & MP4
             </span>
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -132,7 +132,7 @@ export function QueueView({
             </div>
           </div>
           <p className="text-[13px] text-steel pt-3 border-t border-cloud">
-            Unduhan berupa JSON dan SVG. Video dan narasi AI belum tersedia.
+            Unduh storyboard JSON dan sampul SVG. Setelah Gate 3, buka produksi video untuk membuat MP4.
           </p>
         </div>
       </section>
