@@ -84,6 +84,29 @@ export function ProductionPanel({ bundle }: { bundle: ProjectDetailBundle }) {
   const [warning, setWarning] = useState("");
   const [modal, setModal] = useState<Action | null>(null);
   const controller = useRef<AbortController | null>(null);
+  const [renderer, setRenderer] = useState<"checking" | "ready" | "unavailable" | "offline">(
+    "checking",
+  );
+  const [checkId, setCheckId] = useState(0);
+  function checkAgain() {
+    setRenderer("checking");
+    setCheckId((id) => id + 1);
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+    fetch("/api/render", { cache: "no-store", signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const status = await response.json();
+        if (!controller.signal.aborted)
+          setRenderer(status.ready === true ? "ready" : "unavailable");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRenderer("offline");
+      });
+    return () => controller.abort();
+  }, [checkId]);
   const scene = scenes[index];
   const current = cut.items[index];
   const voice = current.voice;
@@ -142,6 +165,7 @@ export function ProductionPanel({ bundle }: { bundle: ProjectDetailBundle }) {
       if (action === "reset") return await save(empty(), true);
       if (action === "review") return await change({ approved: !current.approved });
       if (action === "render") {
+        if (renderer !== "ready") throw new Error("Server belum siap merender MP4.");
         if (approved !== scenes.length || total > 120)
           throw new Error("Periksa persetujuan dan durasi.");
         const payload = {
@@ -192,6 +216,7 @@ export function ProductionPanel({ bundle }: { bundle: ProjectDetailBundle }) {
       signal.throwIfAborted();
       await change(patch);
     } catch (e) {
+      if (action === "render") checkAgain();
       setError(
         e instanceof Error && e.name === "Error"
           ? e.message
@@ -220,6 +245,24 @@ export function ProductionPanel({ bundle }: { bundle: ProjectDetailBundle }) {
         storyboard ini. Ganti media atau edit proyek untuk membuka kembali tinjauan. Narasi yang
         lebih panjang akan memperpanjang scene.
       </p>
+      <div className="flex flex-wrap gap-3 items-center text-sm" role="status">
+        {renderer === "ready" ? (
+          <span className="aw-badge-paper">Server siap merender MP4</span>
+        ) : renderer === "checking" ? (
+          <span>Memeriksa dukungan render MP4…</span>
+        ) : (
+          <>
+            <p>
+              {renderer === "offline"
+                ? "Status render belum bisa diperiksa. Periksa koneksi lalu coba lagi."
+                : "Render MP4 belum tersedia di server ini. Periksa pemasangan FFmpeg dan FFprobe atau coba lagi setelah 30 detik. Kamu tetap bisa menyiapkan media."}
+            </p>
+            <button type="button" className={btn} disabled={!!busy} onClick={checkAgain}>
+              Periksa lagi
+            </button>
+          </>
+        )}
+      </div>
       {warning && <p role="alert">{warning}</p>}
       {cut.movie && <Movie movie={cut.movie} id={project.id} />}
       <div className="flex gap-2 flex-wrap">
@@ -335,7 +378,13 @@ export function ProductionPanel({ bundle }: { bundle: ProjectDetailBundle }) {
         <button
           type="button"
           className={primary}
-          disabled={!!busy || approved !== scenes.length || total > 120 || !!cut.movie}
+          disabled={
+            renderer !== "ready" ||
+            !!busy ||
+            approved !== scenes.length ||
+            total > 120 ||
+            !!cut.movie
+          }
           onClick={() => setModal("render")}
         >
           Render MP4

@@ -1,6 +1,7 @@
 import { createVault, validKey } from "./vault.mjs";
 import { generateMedia } from "./media.mjs";
 import { searchPublications } from "./publications.mjs";
+import { rendererStatus } from "./renderer-tools.mjs";
 import { render } from "./render.mjs";
 import { research, RequestError } from "./intelligence.mjs";
 
@@ -67,6 +68,7 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
     const account = path === "/api/gemini-key";
     const media = path === "/api/media";
     const video = path === "/api/render";
+    if (video && req.method === "GET") return send(res, 200, await rendererStatus());
     if (req.method === "GET" && path === "/api/intelligence")
       return send(res, 200, { enabled, model: enabled ? config.model : null });
     if (account && !vault && req.method === "GET") return send(res, 200, { available: false });

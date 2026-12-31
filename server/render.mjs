@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { ffmpeg, ffprobe, rendererStatus } from "./renderer-tools.mjs";
 import { RequestError } from "./intelligence.mjs";
 
 const run = promisify(execFile);
@@ -60,6 +61,9 @@ export async function render(input, signal) {
   const scenes = input.scenes.map(prepareScene);
   const total = scenes.reduce((n, s) => n + s.frames, 0);
   if (total > 3600) invalid();
+  if (!(await rendererStatus()).ready)
+    throw new RequestError(503, "Render MP4 tidak tersedia. Periksa FFmpeg dan FFprobe di server.");
+  signal.throwIfAborted();
   const cwd = await mkdtemp(join(tmpdir(), "drimit-"));
   const opts = { cwd, signal, timeout: 150000, maxBuffer: 1048576 };
   try {
@@ -91,7 +95,7 @@ export async function render(input, signal) {
     const n = scenes.length;
     filters.push(scenes.map((_, i) => "[s" + i + "]").join("") + "concat=n=" + n + ":v=1:a=0[v]");
     await run(
-      "ffmpeg",
+      ffmpeg,
       [
         ...args,
         "-f",
@@ -131,7 +135,7 @@ export async function render(input, signal) {
       opts,
     );
     const { stdout } = await run(
-      "ffprobe",
+      ffprobe,
       ["-v", "error", "-show_streams", "-of", "json", "film.mp4"],
       opts,
     );
@@ -149,7 +153,7 @@ export async function render(input, signal) {
     )
       invalid();
     await run(
-      "ffmpeg",
+      ffmpeg,
       ["-nostdin", "-v", "error", "-xerror", "-threads", "2", "-i", "film.mp4", "-f", "null", "-"],
       opts,
     );
