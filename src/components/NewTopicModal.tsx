@@ -107,14 +107,14 @@ export function NewTopicModal({
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Contoh: Cara Kerja Sistem Rem Hidrolik pada Kereta Cepat"
+              placeholder="Contoh: Bagaimana Mesin Bor TBM Membuat Terowongan?"
               required
               minLength={5}
               maxLength={160}
               className="aw-input w-full min-h-[46px] px-4 py-2.5 placeholder:text-fog"
             />
             <p className="text-[12px] text-steel mt-2">
-              Mulai dengan template gratis. Tambahkan sumber di tab Riset untuk menyusun naskah dengan Gemini.
+              Mulai dengan template gratis. Di tab Riset, agen bisa mencari sumber dan menyusun naskah dari judul ini.
             </p>
           </div>
 
