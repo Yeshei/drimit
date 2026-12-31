@@ -31,7 +31,7 @@ const MIME_TYPES = {
 
 const server = http.createServer((req, res) => {
   const rawUrl = (req.url || "/").split("?")[0];
-  if (["/api/intelligence", "/api/media", "/api/render", "/api/gemini-key"].includes(rawUrl))
+  if (["/api/sources", "/api/intelligence", "/api/media", "/api/render", "/api/gemini-key"].includes(rawUrl))
     return intelligence(req, res);
   if (nextHandler) return nextHandler(req, res);
   let safePath;
