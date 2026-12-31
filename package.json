@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env.local server.mjs --dev",
     "build": "next build",
+    "build:starter": "npm run build && bash scripts/bundle-starter.sh",
     "start": "node --env-file-if-exists=.env.local server.mjs",
     "lint": "eslint",
     "test": "node --test tests/*.test.mjs"

@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createIntelligenceApi } from "../server/api.mjs";
+import { ffmpeg, ffprobe, rendererStatus } from "../server/renderer-tools.mjs";
 import { fixture } from "./research-fixture.mjs";
 
 const key = "mock-key-for-test-only-1234567";
@@ -35,8 +36,9 @@ async function setup(t) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
+  const endpoint = "http://127.0.0.1:" + server.address().port;
   const post = (path, body, personal = key, auth = true) =>
-    fetch("http://127.0.0.1:" + server.address().port + "/api/" + path, {
+    fetch(endpoint + "/api/" + path, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -45,7 +47,7 @@ async function setup(t) {
       },
       body: JSON.stringify(body),
     });
-  return { post, calls };
+  return { post, calls, endpoint };
 }
 test("a personal key works without environment configuration only on its own request", async (t) => {
   const { post, calls } = await setup(t);
@@ -82,7 +84,20 @@ test("render rejects unauthenticated or malformed requests", async (t) => {
     422,
   );
 });
-const available = ["ffmpeg", "ffprobe"].every((cmd) => spawnSync(cmd, ["-version"]).status === 0);
+test("public render status uses one shared probe and does not start a paid job", async (t) => {
+  const { endpoint, calls } = await setup(t);
+  const status = rendererStatus();
+  assert.equal(status, rendererStatus());
+  const response = await fetch(endpoint + "/api/render");
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(result, await status);
+  assert.deepEqual(Object.keys(result).sort(), ["ready", "source"]);
+  assert.equal(typeof result.ready, "boolean");
+  assert.ok(["bundled", "system"].includes(result.source));
+  assert.equal(calls.length, 0);
+});
+const available = [ffmpeg, ffprobe].every((cmd) => spawnSync(cmd, ["-version"]).status === 0);
 test(
   "render decodes and validates a two-scene H.264/AAC MP4 and rejects silent tracks",
   { skip: !available },
@@ -91,7 +106,7 @@ test(
     const audio = Buffer.alloc(48000);
     const frames = ["blue", "orange"].map((color, i) => ({
       frames: 90 + i * 15,
-      jpeg: execFileSync("ffmpeg", [
+      jpeg: execFileSync(ffmpeg, [
         "-v",
         "error",
         "-f",
@@ -120,7 +135,7 @@ test(
     const mp4 = Buffer.from(await res.arrayBuffer());
     assert.equal(mp4.toString("ascii", 4, 8), "ftyp");
     const info = execFileSync(
-      "ffprobe",
+      ffprobe,
       ["-v", "error", "-show_entries", "format=duration", "-of", "json", "pipe:0"],
       { input: mp4 },
     );

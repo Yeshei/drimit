@@ -4,11 +4,36 @@ DRIMIT is an Indonesian-language editorial studio for 9:16 educational videos. T
 
 ## Run locally
 
-Use Node 24 and npm. Run `npm ci`, then `npm run dev` on port 3000. For production run `npm run build`, then `npm start` on port 8080. Override either with `PORT`. Both commands use `server.mjs` for same-origin API routes. The server also needs FFmpeg with libx264 and AAC, plus FFprobe, on PATH for MP4 output. Verify with `ffmpeg -version` and `ffprobe -version`. Static-only hosting does not support generation, credential storage or rendering.
+Use Node 24 and npm. Run `npm ci`, then `npm run dev` on port 3000. For production run `npm run build`, then `npm start` on port 8080. Override either with `PORT`. Both commands use `server.mjs` for same-origin API routes. MP4 output requires FFmpeg with libx264 and AAC, plus FFprobe, either bundled as below or on PATH. Verify with `ffmpeg -version` and `ffprobe -version`. Static-only hosting does not support generation, credential storage or rendering.
 
 For a container with FFmpeg, run `npm run build`, then `docker build -f Dockerfile.render -t drimit .` and `docker run --rm -p 8080:8080 drimit`. The optional image uses the prebuilt static output and Node server. No secrets should be baked into it. Allow 30 MiB request bodies and at least 190 seconds for render requests through proxies.
 
 The guest workspace is a preview. Sign in **before editing** to save in your own workspace. Drafts and pending AI proposals stay in memory across tabs within the app, scoped to the current account and project. Save before leaving the page or signing out. Real sign-in targets the Firebase project and named database in `firebase-applet-config.json`. Use an isolated Firebase project with Google sign-in, an authorized development domain and the included Firestore rules for development.
+
+### Cloud Run Starter with bundled FFmpeg
+
+Use the [prebuilt source deployment](https://docs.cloud.google.com/run/docs/deploying-source-code#deploy_without_build) for a Node 24 service without a Docker build. Prepare the bundle on Linux x86-64, including WSL2 on a Linux filesystem, with Node 24, Bash, curl, GNU tar, xz, gzip and coreutils.
+
+```bash
+npm ci
+npm run build:starter
+```
+
+The script builds the frontend and prints a fresh directory under `build/starter-*/app`. Use that exact directory as the deployment source. The repository root may contain local credentials and previous builds. The generated app contains the static site, server modules, public Firebase client configuration, startup files, and two Linux executables with their license and origin. The sibling `starter.tar.gz` is a size check. The script fails above the 250 MiB compressed source limit.
+
+The build downloads the pinned [FFmpeg-Builds Linux x86-64 GPL release](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-31-12-43), checks SHA-256 before extracting and runs a two-scene render with system tools excluded from PATH. For a cached download, set `DRIMIT_FFMPEG_ARCHIVE` to the same .tar.xz file during packaging. The checksum is mandatory. When updating the release, review the upstream digest and change the release, filename and hash together in `scripts/bundle-starter.sh`. No runtime download or new cloud API is required.
+
+For an authorized deployment, use the existing service, project and region. Replace the source path with the one printed by the build. Retain the current service identity, secrets, environment and access policy.
+
+```bash
+gcloud beta run deploy "$SERVICE" --project="$PROJECT" --region="$REGION" \
+  --source="$APP_DIR" --no-build --base-image=nodejs24 --command=node --args=server.mjs
+curl -fsS "$SERVICE_URL/api/render"
+```
+
+Expect `{"ready":true,"source":"bundled"}` from the new revision. The public GET creates a short test clip and verifies H.264 and AAC with FFprobe. The check is shared within the instance and retries failed probes after 30 seconds. POST still requires Firebase authentication. Check a real render with uploaded media before declaring production ready. A successful probe cannot guarantee memory or time limits for a longer job. If the probe fails, verify the deployed directory, Linux executable permissions and revision logs. Preserve or restore the previous working revision if the deployment regresses.
+
+Without a `server/bin` directory, local and Docker deployments use FFmpeg and FFprobe from PATH. An incomplete bundle disables rendering. The editor can still prepare media and download a previously saved video.
 
 ## Enable Gemini
 
