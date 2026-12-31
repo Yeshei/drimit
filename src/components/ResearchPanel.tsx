@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGemini } from "./GeminiSession";
+import { discoverSources, findSources } from "@/lib/auto-research";
 import { reviewIsCurrent } from "@/lib/review";
 import type { EditorialResearch, ResearchResult, ResearchSource } from "@/types/studio";
 import { StudioDialog } from "./StudioDialog";
@@ -30,40 +31,20 @@ const secondary = "aw-btn-neutral min-h-11 px-4 text-sm disabled:opacity-50";
 const primary = "aw-btn-primary min-h-11 px-5 text-sm disabled:opacity-50";
 const empty: Work = { sources: [], candidate: null, revision: "", approvals: [] };
 
-async function findSources(term: string, lang: string) {
-  const params = new URLSearchParams({
-    action: "query",
-    origin: "*",
-    format: "json",
-    formatversion: "2",
-    generator: "search",
-    gsrsearch: term,
-    gsrlimit: "4",
-    gsrnamespace: "0",
-    prop: "extracts",
-    exintro: "1",
-    explaintext: "1",
-    exchars: "1200",
-    exlimit: "4",
-  });
-  const result = await fetch(`https://${lang}.wikipedia.org/w/api.php?${params}`, {
-    signal: AbortSignal.timeout(12000),
-    referrerPolicy: "no-referrer",
-    credentials: "omit",
-  });
-  if (!result.ok) throw new Error();
-  const data = await result.json();
-  if (data.error) throw new Error();
-  const rows: Array<{ title: string; pageid: number; extract: string; index: number }> =
-    data.query?.pages ?? [];
-  return rows
-    .filter((row) => row.extract?.trim().length >= 60)
-    .sort((a, b) => a.index - b.index)
-    .map((row) => ({
-      title: row.title,
-      url: `https://${lang}.wikipedia.org/?curid=${row.pageid}`,
-      excerpt: row.extract.replace(/\s+/g, " ").trim().slice(0, 2000),
-    }));
+function WikipediaCredit() {
+  return (
+    <p className="text-xs text-steel">
+      Ringkasan dari kontributor Wikipedia ·{" "}
+      <a
+        className="underline"
+        href="https://creativecommons.org/licenses/by-sa/4.0/"
+        target="_blank"
+        rel="noreferrer"
+      >
+        CC BY-SA 4.0
+      </a>
+    </p>
+  );
 }
 
 function SourceLink({ source }: { source: ResearchSource }) {
@@ -92,12 +73,18 @@ export function ResearchPanel({
 }: Props) {
   const { personal, post, vault } = useGemini();
   const [provider, setProvider] = useState<{ enabled: boolean; model: string | null }>();
+  const [retryQuery, setRetryQuery] = useState<string | null>(null);
   const [keyword, setKeyword] = useState(topic);
-  const [language, setLanguage] = useState("id");
+  const [language, setLanguage] = useState<"id" | "en">("id");
   const [matches, setMatches] = useState<ResearchSource[]>([]);
-  const [busy, setBusy] = useState<"search" | "generate" | "save" | null>(null);
+  const [busy, setBusy] = useState<"discover" | "search" | "generate" | "save" | null>(null);
   const [message, setMessage] = useState("");
-  const [confirm, setConfirm] = useState<"generate" | "replace" | null>(null);
+  const [confirm, setConfirm] = useState<"automatic" | "generate" | "replace" | null>(null);
+  const discovery = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => discovery.current?.abort(),
+    [projectId, topic, revision, canEdit, editorDirty],
+  );
   const work = useDraft<Work>("research/" + projectId, empty);
   const { sources, candidate, approvals } = work.value;
   const result = candidate ?? saved;
@@ -107,11 +94,7 @@ export function ResearchPanel({
   const allAccepted = approvals.length === 6 && approvals.filter(Boolean).length === 6;
   const failed = result?.scenes.some((scene) => !scene.supported);
   const canGenerate =
-    (personal || (vault !== "loading" && !!provider?.enabled)) &&
-    sources.length >= 2 &&
-    canEdit &&
-    !editorDirty &&
-    !busy;
+    (personal || (vault !== "loading" && !!provider?.enabled)) && canEdit && !editorDirty && !busy;
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/intelligence", { cache: "no-store", signal: controller.signal })
@@ -154,16 +137,38 @@ export function ResearchPanel({
     setMessage("");
     if (!canEdit || editorDirty || busy) return;
     try {
-      if (action === "generate") {
-        if (!canGenerate) return;
+      if (action === "automatic" || action === "generate") {
+        if (!canGenerate || (action === "generate" && sources.length < 2)) return;
+        let selected = sources;
+        if (action === "automatic") {
+          setBusy("discover");
+          const controller = new AbortController();
+          discovery.current = controller;
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+          try {
+            selected = await discoverSources(retryQuery?.trim() || topic, signal);
+            signal.throwIfAborted();
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            setRetryQuery(retryQuery ?? topic);
+            if (signal.aborted)
+              throw new Error(
+                "Wikipedia terlalu lama merespons. Coba lagi. Gemini belum dipanggil.",
+              );
+            throw error;
+          } finally {
+            discovery.current = null;
+          }
+        }
         setBusy("generate");
-        const response = await post("intelligence", { topic, sources });
+        const response = await post("intelligence", { topic, sources: selected });
         const data = await response.json();
         work.update({ candidate: data, approvals: [], revision });
       } else if (action === "replace" && allAccepted && !failed && !stale) {
         setBusy("save");
         await onSave(candidate, approvals);
         work.reset();
+        setRetryQuery(null);
         setMatches([]);
         setMessage("Tinjauan tersimpan. Periksa hasilnya di tab Script.");
       }
@@ -203,172 +208,205 @@ export function ResearchPanel({
         {!candidate && (
           <fieldset className="space-y-4 min-w-0" disabled={!!busy}>
             <p className="text-sm text-steel">
-              Pilih 2–4 sumber. Cari di Wikipedia atau tambahkan kutipan dari referensi utama.
+              Agen mencari 2–4 artikel Wikipedia untuk “{topic}”, lalu Gemini menyusun naskah enam
+              scene. Kamu bisa memeriksa kutipan sebelum menerapkannya.
             </p>
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void search();
-              }}
-            >
-              <input
-                className={field + " flex-1 min-w-36"}
-                required
-                minLength={2}
-                maxLength={200}
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                aria-label="Kata kunci Wikipedia"
-              />
-              <select
-                aria-label="Bahasa Wikipedia"
-                className="aw-input px-3 text-sm"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-              >
-                <option value="id">ID</option>
-                <option value="en">EN</option>
-              </select>
-              <button className={secondary} disabled={keyword.trim().length < 2}>
-                {busy === "search" ? "Mencari…" : "Cari sumber"}
-              </button>
-            </form>
-            {matches.map((item) => (
-              <div key={item.url} className="aw-subtle-panel p-4 text-sm space-y-2">
-                <div className="flex items-center flex-wrap justify-between gap-2">
-                  <SourceLink source={item} />
-                  <button
-                    className={secondary}
-                    type="button"
-                    disabled={sources.length >= 4 || sources.some((s) => s.url === item.url)}
-                    onClick={() => add(item)}
-                  >
-                    {sources.some((s) => s.url === item.url) ? "Dipilih" : "Pilih"}
-                  </button>
-                </div>
-                <details>
-                  <summary className="cursor-pointer text-steel">
-                    {item.excerpt.slice(0, 105)}…
-                  </summary>
-                  <p className="mt-2">{item.excerpt}</p>
-                </details>
-              </div>
-            ))}
-            {matches.length > 0 && (
-              <p className="text-xs text-steel">
-                Ringkasan dari kontributor Wikipedia ·{" "}
-                <a
-                  className="underline"
-                  href="https://creativecommons.org/licenses/by-sa/4.0/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  CC BY-SA 4.0
-                </a>
-              </p>
+            {retryQuery !== null && (
+              <label className="block space-y-2 text-sm">
+                <span>Coba kata kunci lain tanpa mengubah judul proyek</span>
+                <input
+                  className={field}
+                  value={retryQuery}
+                  maxLength={160}
+                  placeholder={topic}
+                  onChange={(event) => setRetryQuery(event.target.value)}
+                />
+              </label>
             )}
-            <details className="text-sm">
-              <summary className="cursor-pointer font-semibold">Tambahkan sumber sendiri</summary>
-              <form
-                className="pt-3 space-y-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const form = event.currentTarget;
-                  const values = new FormData(form);
-                  const url = URL.parse(String(values.get("url")));
-                  const excerpt = String(values.get("excerpt")).replace(/\s+/g, " ").trim();
-                  const title = String(values.get("title")).trim();
-                  if (
-                    !title ||
-                    url?.protocol !== "https:" ||
-                    url.username ||
-                    url.password ||
-                    excerpt.length < 60
-                  ) {
-                    setMessage("Isi judul, URL HTTPS, dan kutipan minimal 60 karakter.");
-                    return;
-                  }
-                  url.hash = "";
-                  if (add({ url: url.href, title, excerpt })) form.reset();
-                }}
-              >
-                <input
-                  className={field}
-                  name="title"
-                  aria-label="Judul sumber"
-                  placeholder="Judul publikasi"
-                  maxLength={180}
-                  required
-                />
-                <input
-                  className={field}
-                  name="url"
-                  type="url"
-                  aria-label="URL sumber"
-                  placeholder="https://"
-                  maxLength={500}
-                  required
-                />
-                <textarea
-                  className={field}
-                  name="excerpt"
-                  aria-label="Kutipan sumber"
-                  rows={4}
-                  placeholder="Tempel kutipan yang relevan (60–2.000 karakter)"
-                  minLength={60}
-                  maxLength={2000}
-                  required
-                />
-                <p className="text-xs text-steel">
-                  Pastikan kutipan sesuai dengan halaman asli. URL yang ditempel tidak dibaca
-                  otomatis.
-                </p>
-                <button className={secondary} disabled={sources.length >= 4}>
-                  Tambahkan kutipan
-                </button>
-              </form>
-            </details>
-            {sources.map((s, i) => (
-              <div
-                key={s.url}
-                className="border-t border-cloud pt-3 flex gap-2 text-sm justify-between items-start"
-              >
-                <details className="min-w-0 break-words">
-                  <summary className="cursor-pointer">
-                    {i + 1}. {s.title}
-                  </summary>
-                  <p className="pt-2">{s.excerpt}</p>
-                  <SourceLink source={s} />
-                </details>
-                <button
-                  type="button"
-                  className="text-steel underline"
-                  onClick={() => work.update({ sources: sources.filter((x) => x.url !== s.url) })}
-                >
-                  Hapus
-                </button>
-              </div>
-            ))}
             <button
               type="button"
               className={primary}
               disabled={!canGenerate}
-              onClick={() => setConfirm("generate")}
+              onClick={() => setConfirm("automatic")}
             >
-              {busy === "generate" ? "Menulis dan memeriksa…" : "Buat naskah AI"} · {sources.length}
-              /4
+              {busy === "discover"
+                ? "Mencari sumber…"
+                : busy === "generate"
+                  ? "Menulis dan memeriksa…"
+                  : "Cari sumber & buat naskah"}
             </button>
             <p className="text-xs text-steel">
-              Dua permintaan Gemini dapat dikenai biaya di luar batas simulasi.{" "}
+              Hingga dua permintaan Gemini dapat dikenai biaya di luar batas simulasi.{" "}
               {!personal && provider?.enabled === false && "Tambahkan key pribadi di Settings."}
             </p>
+            <details
+              className="space-y-4 border-t border-cloud pt-4"
+              open={sources.length > 0 || !canEdit}
+            >
+              <summary className="cursor-pointer font-semibold text-sm">
+                Pilih sumber sendiri (opsional)
+              </summary>
+              <p className="text-sm text-steel">
+                Pilih 2–4 sumber untuk digunakan sebagai pengganti pencarian otomatis.
+              </p>
+              <form
+                className="flex flex-wrap gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void search();
+                }}
+              >
+                <input
+                  className={field + " flex-1 min-w-36"}
+                  required
+                  minLength={2}
+                  maxLength={200}
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  aria-label="Kata kunci Wikipedia"
+                />
+                <select
+                  aria-label="Bahasa Wikipedia"
+                  className="aw-input px-3 text-sm"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value === "en" ? "en" : "id")}
+                >
+                  <option value="id">ID</option>
+                  <option value="en">EN</option>
+                </select>
+                <button className={secondary} disabled={keyword.trim().length < 2}>
+                  {busy === "search" ? "Mencari…" : "Cari sumber"}
+                </button>
+              </form>
+              {matches.map((item) => (
+                <div key={item.url} className="aw-subtle-panel p-4 text-sm space-y-2">
+                  <div className="flex items-center flex-wrap justify-between gap-2">
+                    <SourceLink source={item} />
+                    <button
+                      className={secondary}
+                      type="button"
+                      disabled={sources.length >= 4 || sources.some((s) => s.url === item.url)}
+                      onClick={() => add(item)}
+                    >
+                      {sources.some((s) => s.url === item.url) ? "Dipilih" : "Pilih"}
+                    </button>
+                  </div>
+                  <details>
+                    <summary className="cursor-pointer text-steel">
+                      {item.excerpt.slice(0, 105)}…
+                    </summary>
+                    <p className="mt-2">{item.excerpt}</p>
+                  </details>
+                </div>
+              ))}
+              {matches.length > 0 && <WikipediaCredit />}
+              <details className="text-sm">
+                <summary className="cursor-pointer font-semibold">Tambahkan sumber sendiri</summary>
+                <form
+                  className="pt-3 space-y-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = event.currentTarget;
+                    const values = new FormData(form);
+                    const url = URL.parse(String(values.get("url")));
+                    const excerpt = String(values.get("excerpt")).replace(/\s+/g, " ").trim();
+                    const title = String(values.get("title")).trim();
+                    if (
+                      !title ||
+                      url?.protocol !== "https:" ||
+                      url.username ||
+                      url.password ||
+                      excerpt.length < 60
+                    ) {
+                      setMessage("Isi judul, URL HTTPS, dan kutipan minimal 60 karakter.");
+                      return;
+                    }
+                    url.hash = "";
+                    if (add({ url: url.href, title, excerpt })) form.reset();
+                  }}
+                >
+                  <input
+                    className={field}
+                    name="title"
+                    aria-label="Judul sumber"
+                    placeholder="Judul publikasi"
+                    maxLength={180}
+                    required
+                  />
+                  <input
+                    className={field}
+                    name="url"
+                    type="url"
+                    aria-label="URL sumber"
+                    placeholder="https://"
+                    maxLength={500}
+                    required
+                  />
+                  <textarea
+                    className={field}
+                    name="excerpt"
+                    aria-label="Kutipan sumber"
+                    rows={4}
+                    placeholder="Tempel kutipan yang relevan (60–2.000 karakter)"
+                    minLength={60}
+                    maxLength={2000}
+                    required
+                  />
+                  <p className="text-xs text-steel">
+                    Pastikan kutipan sesuai dengan halaman asli. URL yang ditempel tidak dibaca
+                    otomatis.
+                  </p>
+                  <button className={secondary} disabled={sources.length >= 4}>
+                    Tambahkan kutipan
+                  </button>
+                </form>
+              </details>
+              {sources.map((s, i) => (
+                <div
+                  key={s.url}
+                  className="border-t border-cloud pt-3 flex gap-2 text-sm justify-between items-start"
+                >
+                  <details className="min-w-0 break-words">
+                    <summary className="cursor-pointer">
+                      {i + 1}. {s.title}
+                    </summary>
+                    <p className="pt-2">{s.excerpt}</p>
+                    <SourceLink source={s} />
+                  </details>
+                  <button
+                    type="button"
+                    className="text-steel underline"
+                    onClick={() => work.update({ sources: sources.filter((x) => x.url !== s.url) })}
+                  >
+                    Hapus
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className={primary}
+                disabled={!canGenerate || sources.length < 2}
+                onClick={() => setConfirm("generate")}
+              >
+                {busy === "generate" ? "Menulis dan memeriksa…" : "Buat naskah AI"} ·{" "}
+                {sources.length}
+                /4
+              </button>
+            </details>
           </fieldset>
         )}
         {message && (
           <p className="text-sm font-medium" role="status">
             {message}
           </p>
+        )}
+        {busy === "discover" && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span role="status">Mencari artikel yang relevan di Wikipedia…</span>
+            <button type="button" className="underline" onClick={() => discovery.current?.abort()}>
+              Batalkan pencarian
+            </button>
+          </div>
         )}
         {busy === "generate" && (
           <p role="status" className="text-sm">
@@ -393,6 +431,9 @@ export function ResearchPanel({
               : "Ditinjau editor."}{" "}
             Pemeriksaan AI menggunakan kutipan terpilih.
           </p>
+          {result.sources.some((s) => /^https:\/\/(id|en)\.wikipedia\.org\//.test(s.url)) && (
+            <WikipediaCredit />
+          )}
           {result.scenes.map((s, i) => {
             const text = candidate ? s : scripts[i];
             const changed = text?.displayText !== s.displayText || text?.ttsText !== s.ttsText;
@@ -497,20 +538,24 @@ export function ResearchPanel({
         >
           <div className="aw-card p-6 space-y-4">
             <h2 className="text-xl font-semibold" id="research-confirm-title">
-              {confirm === "generate"
-                ? "Jalankan Gemini?"
-                : candidate
-                  ? "Ganti naskah proyek?"
-                  : "Konfirmasi tinjauan?"}
+              {confirm === "automatic"
+                ? "Mulai riset otomatis?"
+                : confirm === "generate"
+                  ? "Jalankan Gemini?"
+                  : candidate
+                    ? "Ganti naskah proyek?"
+                    : "Konfirmasi tinjauan?"}
             </h2>
             <p className="text-sm text-steel">
-              {confirm === "generate"
+              {confirm === "automatic" &&
+                `Agen akan mencari “${retryQuery?.trim() || topic}” di Wikipedia bahasa Indonesia atau Inggris. Jika ditemukan minimal dua artikel, agen akan melanjutkan ke Gemini. `}
+              {confirm !== "replace"
                 ? "Judul proyek, judul sumber dan kutipan terpilih akan dikirim ke Gemini untuk penulisan dan pemeriksaan. Hingga dua permintaan dapat dikenai biaya oleh provider, termasuk jika usulan ditolak. Batas simulasi tidak berlaku."
                 : candidate
                   ? "Enam scene, hook, pin, dan caption saat ini akan diganti. Naskah baru masih perlu persetujuan Gate 1."
                   : "Simpan persetujuan editor atas perubahan teks. Pemeriksaan AI tidak dijalankan ulang."}
             </p>
-            {confirm === "generate" && (
+            {confirm !== "replace" && (
               <p className="text-sm font-medium">
                 {personal ? "Menggunakan key pribadi." : "Menggunakan key server."}
               </p>
@@ -520,7 +565,11 @@ export function ResearchPanel({
                 Batal
               </button>
               <button className={primary} type="button" onClick={run}>
-                {confirm === "generate" ? "Kirim ke Gemini" : "Konfirmasi"}
+                {confirm === "automatic"
+                  ? "Mulai riset"
+                  : confirm === "generate"
+                    ? "Kirim ke Gemini"
+                    : "Konfirmasi"}
               </button>
             </div>
           </div>
