@@ -1,7 +1,7 @@
+import { keyFormatError, validKey } from "./gemini-key-format.mjs";
 import { createHash } from "node:crypto";
 import { RequestError } from "./intelligence.mjs";
 
-export const validKey = (key) => typeof key === "string" && /^[A-Za-z0-9_-]{20,256}$/.test(key);
 const unavailable = () =>
   new RequestError(
     503,
@@ -72,7 +72,7 @@ export function createVault(firebase, env, request) {
       },
       async save(key, expected) {
         check(expected);
-        if (!validKey(key)) throw new RequestError(400, "Periksa format key.");
+        if (!validKey(key)) throw new RequestError(400, keyFormatError);
         if (!latest)
           await call(root + "?secretId=" + name, { replication: { automatic: {} } }, [409]);
         const next = await call(path + ":addVersion", {

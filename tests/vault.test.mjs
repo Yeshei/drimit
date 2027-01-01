@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { createIntelligenceApi } from "../server/api.mjs";
 
-const first = "first-account-credential-001";
+const first = "AQ.first-account-credential-001";
 const second = "second-account-credential-002";
 async function setup(t) {
   const secrets = new Map();

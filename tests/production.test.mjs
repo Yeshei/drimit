@@ -7,7 +7,7 @@ import { createIntelligenceApi } from "../server/api.mjs";
 import { ffmpeg, ffprobe, rendererStatus } from "../server/renderer-tools.mjs";
 import { fixture } from "./research-fixture.mjs";
 
-const key = "mock-key-for-test-only-1234567";
+const key = "AQ.mock-key_for-test-only-1234567";
 async function setup(t) {
   const calls = [];
   const mock = async (url, init) => {
@@ -177,4 +177,26 @@ test("connection test checks model metadata only, redacts failures and limits at
     assert.equal(call.body, undefined);
   }
   assert.equal((await post("intelligence", fixture())).status, 200);
+});
+
+test("Gemini auth keys keep their prefix and malformed input stops before the provider", async (t) => {
+  const { post, calls } = await setup(t);
+  for (const invalid of [
+    key.replace(".", ""),
+    "AQ.." + key,
+    key + ".extra",
+    key + " x",
+    "AQ." + "x".repeat(254),
+  ]) {
+    const result = await post("gemini-test", {}, invalid);
+    assert.equal(result.status, 400);
+    assert.match((await result.json()).error, /AQ\./);
+  }
+  assert.equal(calls.length, 0);
+  const result = await post("gemini-test", {});
+  assert.equal(result.status, 200);
+  assert.equal(calls[0].headers["x-goog-api-key"], key);
+  const legacy = "AIza" + "test-only_".repeat(3);
+  assert.equal((await post("intelligence", fixture(), legacy)).status, 200);
+  assert.equal(calls.at(-1).key, legacy);
 });
