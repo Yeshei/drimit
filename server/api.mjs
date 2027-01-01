@@ -1,4 +1,5 @@
-import { createVault, validKey } from "./vault.mjs";
+import { keyFormatError, validKey } from "./gemini-key-format.mjs";
+import { createVault } from "./vault.mjs";
 import { generateMedia } from "./media.mjs";
 import { searchPublications } from "./publications.mjs";
 import { rendererStatus } from "./renderer-tools.mjs";
@@ -81,7 +82,7 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
     if (saved !== undefined && (!/^\d+$/.test(saved) || personal !== undefined || !vault))
       return send(res, 409, { error: "Periksa key akun di Settings." });
     if (personal !== undefined && !validKey(personal))
-      return send(res, 400, { error: "Format key pribadi tidak valid." });
+      return send(res, 400, { error: keyFormatError });
     if ((media || testing) && !personal && !saved)
       return send(res, 403, { error: "Tambahkan key pribadi di Settings." });
     const useServerKey = !account && !video && !sources && !saved && !personal;

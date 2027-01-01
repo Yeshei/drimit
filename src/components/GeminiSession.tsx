@@ -8,6 +8,7 @@ import {
   supportsDeviceKeys,
   type DeviceRecord,
 } from "@/lib/device-key";
+import { keyFormatError, validKey } from "../../server/gemini-key-format.mjs";
 import { auth } from "@/lib/firebase";
 import { StudioDialog } from "./StudioDialog";
 
@@ -339,8 +340,7 @@ export function KeySettings() {
                 const input = e.currentTarget.elements.namedItem("personalKey") as HTMLInputElement;
                 const value = input.value.trim();
                 if (!window.isSecureContext) return setMessage("Gunakan HTTPS atau localhost.");
-                if (!/^[A-Za-z0-9_-]{20,256}$/.test(value))
-                  return setMessage("Periksa kembali format API key.");
+                if (!validKey(value)) return setMessage(keyFormatError);
                 const method = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
                 input.value = "";
                 setMessage("");
@@ -353,7 +353,13 @@ export function KeySettings() {
                 else activate(value);
               }}
             >
+              <p id="key-format" className="text-sm text-steel">
+                Tempel key lengkap, termasuk titik pada awalan <code>AQ.</code>
+              </p>
               <input
+                aria-describedby="key-format"
+                autoCapitalize="none"
+                spellCheck={false}
                 className="aw-input min-w-0 w-full px-4 min-h-11"
                 type="password"
                 autoComplete="new-password"
@@ -365,7 +371,6 @@ export function KeySettings() {
                     : "Tempel API key pribadi"
                 }
                 required
-                maxLength={256}
                 disabled={busy}
               />
               {mode !== "account" && (device === "empty" || mode === "device") && (
