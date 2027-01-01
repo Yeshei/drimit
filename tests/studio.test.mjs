@@ -132,6 +132,33 @@ test("Firestore workflow", { skip: !emulator }, async (t) => {
     assert.equal((await read("topics", base.topicId)).status, "in_production");
     assert.ok(api.simulatedSpend(changed) > api.simulatedSpend(done));
   });
+  await t.test(
+    "return to research preserves history and costs, invalidates approvals and checks revision",
+    async () => {
+      const gate = await load();
+      await api.editSceneFirestore(gate, scenes[0].id, { approvalStatus: "approved" });
+      await advance(await load(), "gate_2");
+      await advance(await load(), "gate_3");
+      const done = await load();
+      assert.equal(done.currentStage, "done");
+      await assert.rejects(api.reopenResearchFirestore(gate), /berubah/);
+      await api.reopenResearchFirestore(done);
+      const reopened = await load();
+      assert.equal(reopened.currentStage, "gate_1");
+      assert.equal((await read("topics", base.topicId)).status, "in_production");
+      assert.equal(reopened.hasFinalExport, false);
+      assert.equal(reopened.hasMasterAnchor, false);
+      assert.equal(reopened.hasCover, false);
+      assert.equal(reopened.hasVoiceover, false);
+      assert.equal(reopened.knowledgePackJson, done.knowledgePackJson);
+      assert.equal(api.simulatedSpend(reopened), api.simulatedSpend(done));
+      assert.deepEqual(
+        JSON.parse(reopened.scenesJson),
+        JSON.parse(done.scenesJson).map((scene) => ({ ...scene, approvalStatus: "pending" })),
+      );
+      await assert.rejects(api.reopenResearchFirestore(reopened), /berubah/);
+    },
+  );
 });
 
 test(

@@ -64,6 +64,7 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
   let rendering = false;
   return async function handle(req, res) {
     const path = req.url.split("?")[0];
+    const testing = path === "/api/gemini-test";
     const sources = path === "/api/sources";
     const account = path === "/api/gemini-key";
     const media = path === "/api/media";
@@ -81,7 +82,7 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
       return send(res, 409, { error: "Periksa key akun di Settings." });
     if (personal !== undefined && !validKey(personal))
       return send(res, 400, { error: "Format key pribadi tidak valid." });
-    if (media && !personal && !saved)
+    if ((media || testing) && !personal && !saved)
       return send(res, 403, { error: "Tambahkan key pribadi di Settings." });
     const useServerKey = !account && !video && !sources && !saved && !personal;
     if (useServerKey && !enabled)
@@ -103,17 +104,19 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
         const store = await vault(uid, signal);
         return send(res, 200, { version: store.version });
       }
-      const category = sources
-        ? "sources"
-        : account
-          ? "account"
-          : video
-            ? "render"
-            : media
-              ? "media"
-              : "research";
+      const category = testing
+        ? "test"
+        : sources
+          ? "sources"
+          : account
+            ? "account"
+            : video
+              ? "render"
+              : media
+                ? "media"
+                : "research";
       const bucket = category + "/" + uid;
-      const limit = sources ? 12 : media ? 24 : 6;
+      const limit = sources || testing ? 12 : media ? 24 : 6;
       for (const [id, values] of attempts) if (now - values.at(-1) >= 3600000) attempts.delete(id);
       const recent = (attempts.get(bucket) ?? []).filter((t) => now - t < 3600000);
       if (active.has(uid) || recent.length >= limit || (video && rendering))
@@ -147,6 +150,31 @@ export function createIntelligenceApi(firebase, env = process.env, request = fet
         if (saved) personal = await (await vault(uid, signal)).read(saved);
         if (media) return send(res, 200, await generateMedia(input, personal, signal, request));
         const credentials = personal ? { key: personal, model: "gemini-3.1-flash-lite" } : config;
+        if (testing) {
+          // Read model metadata only. Do not send prompts or return upstream diagnostics.
+          const response = await request(
+            "https://generativelanguage.googleapis.com/v1beta/models/" + credentials.model,
+            {
+              method: "GET",
+              redirect: "error",
+              headers: { "x-goog-api-key": credentials.key },
+              signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+            },
+          );
+          if (response.status === 429)
+            throw new RequestError(429, "Batas permintaan Gemini tercapai. Coba lagi nanti.");
+          if ([400, 401, 403].includes(response.status))
+            throw new RequestError(403, "Google menolak akses. Periksa API key dan pembatasannya.");
+          if (!response.ok)
+            throw new RequestError(502, "Model riset belum bisa diakses. Coba lagi nanti.");
+          const model = await response.json();
+          if (
+            model.name !== "models/" + credentials.model ||
+            !model.supportedGenerationMethods?.includes("generateContent")
+          )
+            throw new RequestError(502, "Dukungan penulisan naskah belum terkonfirmasi.");
+          return send(res, 200, { model: credentials.model });
+        }
         return send(res, 200, await research(input, credentials, signal, request));
       } finally {
         if (video) rendering = false;

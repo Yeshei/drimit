@@ -1101,6 +1101,19 @@ function checkText(project: FirestoreProjectDoc, scenes: StoredScene[], metadata
     id: makeId("comp"), createdAt: new Date().toISOString() });
 }
 
+// Returning to research invalidates downstream approvals, never the script,
+// original evidence, keyframe history or the cost ledger.
+export function reopenResearchFirestore(base: FirestoreProjectDoc) {
+  return commitEdit(base, (current, scenes) => {
+    if (current.ownerId !== base.ownerId || current.currentStage !== base.currentStage ||
+        !["gate_2", "gate_3", "done"].includes(current.currentStage)) conflict();
+    return {
+      ...reopen(current, "gate_1"),
+      scenesJson: JSON.stringify(scenes.map(scene => ({ ...scene, approvalStatus: "pending" }))),
+    };
+  });
+}
+
 export function saveResearchFirestore(
   project: FirestoreProjectDoc,
   result: ResearchResult | null,

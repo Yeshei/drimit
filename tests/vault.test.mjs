@@ -20,6 +20,11 @@ async function setup(t) {
     }
     if (url.includes("generativelanguage.googleapis.com")) {
       used.push(init.headers["x-goog-api-key"]);
+      if (init.method === "GET")
+        return Response.json({
+          name: "models/gemini-3.1-flash-lite",
+          supportedGenerationMethods: ["generateContent"],
+        });
       return Response.json({
         candidates: [
           {
@@ -71,9 +76,9 @@ async function setup(t) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
-  const call = async (uid, method = "GET", data, version) => {
+  const call = async (uid, method = "GET", data, version, action = "media") => {
     const res = await fetch(
-      "http://127.0.0.1:" + server.address().port + "/api/" + (version ? "media" : "gemini-key"),
+      "http://127.0.0.1:" + server.address().port + "/api/" + (version ? action : "gemini-key"),
       {
         method,
         headers: {
@@ -121,4 +126,16 @@ test("rotation retires the previous version and deletion stops new requests", as
   assert.equal((await call("a", "POST", input, "2")).code, 409);
   assert.deepEqual([...secrets.values()], [[null, null]]);
   assert.deepEqual(used, [second]);
+});
+
+test("model test resolves only the signed-in editor's active secret version", async (t) => {
+  const { call, used } = await setup(t);
+  const { version } = await call("a", "PUT", { key: first, version: null });
+  assert.ok(version);
+  assert.notEqual((await call("b", "POST", {}, version, "gemini-test")).code, 200);
+  assert.deepEqual(await call("a", "POST", {}, version, "gemini-test"), {
+    code: 200,
+    model: "gemini-3.1-flash-lite",
+  });
+  assert.deepEqual(used, [first]);
 });
