@@ -101,6 +101,9 @@ export interface ProjectDetailBundle {
 
 interface StudioViewProps {
   canResearch: boolean;
+  onSignIn: () => void;
+  onOpenSettings: () => void;
+  onReopenResearch: () => Promise<void>;
   onSaveResearch: (result: ResearchResult | null, approvals: boolean[]) => Promise<void>;
   bundle: ProjectDetailBundle | null;
   allProjects: Array<{ id: string; title: string; currentStage: ProjectStage }>;
@@ -132,6 +135,9 @@ function getStageIndex(stage: ProjectStage): number {
 
 export function StudioView({
   canResearch,
+  onSignIn,
+  onOpenSettings,
+  onReopenResearch,
   onSaveResearch,
   bundle,
   allProjects,
@@ -538,6 +544,8 @@ export function StudioView({
           <div hidden={workspaceTab !== "research"}>
             <ResearchPanel projectId={project.id} topic={project.title}
               revision={project.revision} saved={research} scripts={scenes}
+              canResearch={canResearch} onSignIn={onSignIn} onOpenSettings={onOpenSettings}
+              onReopen={canResearch && ["gate_2", "gate_3", "done"].includes(project.currentStage) ? onReopenResearch : undefined}
               canEdit={canResearch && project.currentStage === "gate_1"}
               editorDirty={pendingDrafts > 0} onSave={onSaveResearch}/>
           </div>

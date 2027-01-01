@@ -16,10 +16,15 @@ type Props = {
   scripts: Array<{ displayText: string; ttsText: string }>;
   editorDirty: boolean;
   canEdit: boolean;
+  canResearch: boolean;
+  onSignIn: () => void;
+  onOpenSettings: () => void;
+  onReopen?: () => Promise<void>;
   onSave: (result: ResearchResult | null, approvals: boolean[]) => Promise<void>;
 };
 
 type Work = {
+  preview?: ResearchSource[];
   sources: ResearchSource[];
   candidate: ResearchResult | null;
   revision: string;
@@ -88,9 +93,13 @@ export function ResearchPanel({
   scripts,
   editorDirty,
   canEdit,
+  canResearch,
+  onSignIn,
+  onOpenSettings,
+  onReopen,
   onSave,
 }: Props) {
-  const { personal, post, vault } = useGemini();
+  const { personal, post, vault, uid, device, connection } = useGemini();
   const [provider, setProvider] = useState<{ enabled: boolean; model: string | null }>();
   const [retryQuery, setRetryQuery] = useState<string | null>(null);
   const [keyword, setKeyword] = useState(topic);
@@ -98,22 +107,31 @@ export function ResearchPanel({
   const [matches, setMatches] = useState<ResearchSource[]>([]);
   const [busy, setBusy] = useState<"discover" | "search" | "generate" | "save" | null>(null);
   const [message, setMessage] = useState("");
-  const [confirm, setConfirm] = useState<"automatic" | "generate" | "replace" | null>(null);
+  const [confirm, setConfirm] = useState<
+    "automatic" | "discover" | "preview" | "generate" | "replace" | null
+  >(null);
+  const [reopenRevision, setReopenRevision] = useState<string | null>(null);
   const discovery = useRef<AbortController | null>(null);
   useEffect(
     () => () => discovery.current?.abort(),
     [projectId, topic, revision, canEdit, editorDirty],
   );
   const work = useDraft<Work>("research/" + projectId, empty);
-  const { sources, candidate, approvals } = work.value;
+  const { sources, candidate, approvals, preview } = work.value;
   const result = candidate ?? saved;
   const needsReview = !!saved && !reviewIsCurrent(saved, scripts);
   const reviewing = !!candidate || needsReview;
   const stale = !!work.value.revision && work.value.revision !== revision;
   const allAccepted = approvals.length === 6 && approvals.filter(Boolean).length === 6;
   const failed = result?.scenes.some((scene) => !scene.supported);
-  const canGenerate =
-    (personal || (vault !== "loading" && !!provider?.enabled)) && canEdit && !editorDirty && !busy;
+  const locked = device === "saved" && !personal;
+  const hasKey =
+    personal || (!locked && device !== "loading" && vault !== "loading" && !!provider?.enabled);
+  const canGenerate = hasKey && canEdit && !editorDirty && !busy;
+  const checking = !personal && (!provider || vault === "loading" || device === "loading");
+  const canSearch = !!uid && canResearch;
+  const generating = confirm === "automatic" || confirm === "generate" || confirm === "preview";
+  const discovering = confirm === "automatic" || confirm === "discover";
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/intelligence", { cache: "no-store", signal: controller.signal })
@@ -154,12 +172,17 @@ export function ResearchPanel({
     const action = confirm;
     setConfirm(null);
     setMessage("");
-    if (!canEdit || editorDirty || busy) return;
+    if (busy || !canSearch || (action !== "discover" && (!canEdit || editorDirty))) return;
     try {
-      if (action === "automatic" || action === "generate") {
-        if (!canGenerate || (action === "generate" && sources.length < 2)) return;
-        let selected = sources;
-        if (action === "automatic") {
+      if (
+        action === "automatic" ||
+        action === "generate" ||
+        action === "discover" ||
+        action === "preview"
+      ) {
+        if (action !== "discover" && !canGenerate) return;
+        let selected = action === "preview" ? (preview ?? []) : sources;
+        if (action === "automatic" || action === "discover") {
           setBusy("discover");
           const controller = new AbortController();
           discovery.current = controller;
@@ -175,6 +198,7 @@ export function ResearchPanel({
               },
             );
             signal.throwIfAborted();
+            if (action === "discover") work.update({ preview: selected });
             if (selected.every((source) => sourceLabel(source.url) === "Wikipedia")) {
               setMessage(
                 "Hanya sumber Wikipedia yang tersedia untuk usulan ini. Periksa kembali kutipan sebelum menerapkan naskah.",
@@ -190,6 +214,7 @@ export function ResearchPanel({
             discovery.current = null;
           }
         }
+        if (action === "discover" || selected.length < 2) return;
         setBusy("generate");
         const response = await post("intelligence", { topic, sources: selected });
         const data = await response.json();
@@ -219,22 +244,82 @@ export function ResearchPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-xl text-obsidian">Riset & naskah</h2>
           <span className="aw-badge-paper">
-            {personal
-              ? "Gemini · Key pribadi"
-              : !provider
-                ? "Memeriksa server…"
-                : provider.enabled
-                  ? "Gemini · " + provider.model
-                  : "Gemini belum terhubung"}
+            {!uid
+              ? "Mode pratinjau"
+              : personal
+                ? connection === "verified"
+                  ? "Gemini · Terhubung"
+                  : connection === "failed"
+                    ? "Gemini · Tes gagal"
+                    : "Gemini · Key pribadi"
+                : locked
+                  ? "Key terkunci"
+                  : checking
+                    ? "Memeriksa server…"
+                    : provider?.enabled
+                      ? "Gemini · " + provider.model
+                      : "Gemini belum terhubung"}
           </span>
         </div>
-        {!canEdit && (
-          <p className="text-sm text-steel">
-            Pencarian sumber tersedia di sini. Untuk membuat naskah AI, masuk dan buka proyek di
-            Gate 1.
-          </p>
+        {!uid ? (
+          <div className="space-y-2 text-sm">
+            <p>Masuk dengan Google untuk mencari publikasi dan mengelola naskah proyekmu.</p>
+            <button className={secondary} type="button" onClick={onSignIn}>
+              Masuk untuk riset
+            </button>
+          </div>
+        ) : !canResearch ? (
+          <p>Pilih proyek milik akun ini untuk menjalankan riset.</p>
+        ) : (
+          <>
+            {!canEdit && (
+              <div className="aw-subtle-panel p-4 space-y-2 text-sm">
+                <p>
+                  Kamu bisa mencari sumber di tahap ini. Penulisan dan penggantian naskah hanya
+                  tersedia di Gate 1.
+                </p>
+                {onReopen && (
+                  <button
+                    type="button"
+                    disabled={!!busy || editorDirty}
+                    className={secondary}
+                    onClick={() => setReopenRevision(revision)}
+                  >
+                    Kembali ke Gate 1
+                  </button>
+                )}
+              </div>
+            )}
+            {editorDirty && (
+              <p className="text-sm">
+                Simpan atau buang draf editor sebelum mengubah naskah atau tahap proyek.
+              </p>
+            )}
+            {!candidate && !checking && (!hasKey || connection === "failed") && (
+              <div className="flex flex-wrap gap-3 items-center justify-between text-sm">
+                <p>
+                  {locked
+                    ? "Buka key perangkat dengan passkey untuk membuat naskah."
+                    : connection === "failed"
+                      ? "Tes terakhir gagal. Periksa key di Settings."
+                      : "Pencarian bisa langsung dijalankan. Hubungkan Gemini untuk membuat naskah."}
+                </p>
+                <button
+                  type="button"
+                  className={secondary}
+                  disabled={!!busy}
+                  onClick={onOpenSettings}
+                >
+                  {locked
+                    ? "Buka key di Settings"
+                    : connection === "failed"
+                      ? "Periksa koneksi"
+                      : "Hubungkan Gemini"}
+                </button>
+              </div>
+            )}
+          </>
         )}
-        {editorDirty && <p className="text-sm">Simpan atau buang draf editor terlebih dahulu.</p>}
         {!candidate && (
           <fieldset className="space-y-4 min-w-0" disabled={!!busy}>
             <p className="text-sm text-steel">
@@ -254,25 +339,74 @@ export function ResearchPanel({
                 />
               </label>
             )}
-            <button
-              type="button"
-              className={primary}
-              disabled={!canGenerate}
-              onClick={() => setConfirm("automatic")}
-            >
-              {busy === "discover"
-                ? "Mencari sumber…"
-                : busy === "generate"
-                  ? "Menulis dan memeriksa…"
-                  : "Cari sumber & buat naskah"}
-            </button>
-            <p className="text-xs text-steel">
-              Hingga dua permintaan Gemini dapat dikenai biaya di luar batas simulasi.{" "}
-              {!personal && provider?.enabled === false && "Tambahkan key pribadi di Settings."}
-            </p>
+            {canSearch && (
+              <>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    className={canGenerate ? secondary : primary}
+                    onClick={() => setConfirm("discover")}
+                  >
+                    {busy === "discover"
+                      ? "Mencari sumber…"
+                      : preview
+                        ? "Cari ulang sumber"
+                        : "Cari sumber saja"}
+                  </button>
+                  {canEdit && hasKey && (
+                    <button
+                      type="button"
+                      className={primary}
+                      disabled={!canGenerate}
+                      onClick={() => setConfirm(preview ? "preview" : "automatic")}
+                    >
+                      {busy === "generate"
+                        ? "Menulis dan memeriksa…"
+                        : preview
+                          ? "Buat naskah dari hasil ini"
+                          : "Cari sumber & buat naskah"}
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-steel">
+                  Pencarian saja tidak memakai Gemini. Penulisan dan pemeriksaan naskah dapat
+                  dikenai biaya hingga dua permintaan di luar batas simulasi.
+                </p>
+                {preview && (
+                  <div className="aw-subtle-panel p-4 space-y-3 text-sm">
+                    <div className="flex flex-wrap justify-between items-center gap-2">
+                      <h3 className="font-semibold">Hasil pencarian ({preview.length})</h3>
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() => {
+                          work.update({ preview: undefined });
+                          setMessage("");
+                        }}
+                      >
+                        Tutup hasil
+                      </button>
+                    </div>
+                    {preview.map((source) => (
+                      <div key={source.url} className="break-words space-y-1">
+                        <p className="text-xs text-steel">{sourceLabel(source.url)}</p>
+                        <SourceLink source={source} />
+                        <details>
+                          <summary className="cursor-pointer">
+                            {source.excerpt.slice(0, 120)}…
+                          </summary>
+                          <p>{source.excerpt}</p>
+                        </details>
+                      </div>
+                    ))}
+                    {preview.some((s) => sourceLabel(s.url) === "Wikipedia") && <WikipediaCredit />}
+                  </div>
+                )}
+              </>
+            )}
             <details
               className="space-y-4 border-t border-cloud pt-4"
-              open={sources.length > 0 || !canEdit}
+              open={sources.length > 0 || !canSearch}
             >
               <summary className="cursor-pointer font-semibold text-sm">
                 Pilih sumber sendiri (opsional)
@@ -309,6 +443,11 @@ export function ResearchPanel({
                   {busy === "search" ? "Mencari…" : "Cari sumber"}
                 </button>
               </form>
+              {keyword.trim().length < 2 && (
+                <p className="text-xs text-steel">
+                  Masukkan minimal dua karakter untuk mencari di Wikipedia.
+                </p>
+              )}
               {matches.map((item) => (
                 <div key={item.url} className="aw-subtle-panel p-4 text-sm space-y-2">
                   <div className="flex items-center flex-wrap justify-between gap-2">
@@ -413,16 +552,23 @@ export function ResearchPanel({
                   </button>
                 </div>
               ))}
-              <button
-                type="button"
-                className={primary}
-                disabled={!canGenerate || sources.length < 2}
-                onClick={() => setConfirm("generate")}
-              >
-                {busy === "generate" ? "Menulis dan memeriksa…" : "Buat naskah AI"} ·{" "}
-                {sources.length}
-                /4
-              </button>
+              {canEdit && hasKey && sources.length < 2 && (
+                <p className="text-xs text-steel">
+                  Pilih minimal dua sumber untuk membuat naskah manual.
+                </p>
+              )}
+              {canEdit && hasKey && (
+                <button
+                  type="button"
+                  className={primary}
+                  disabled={!canGenerate || sources.length < 2}
+                  onClick={() => setConfirm("generate")}
+                >
+                  {busy === "generate" ? "Menulis dan memeriksa…" : "Buat naskah AI"} ·{" "}
+                  {sources.length}
+                  /4
+                </button>
+              )}
             </details>
           </fieldset>
         )}
@@ -584,6 +730,59 @@ export function ResearchPanel({
           )}
         </section>
       )}
+      {reopenRevision && (
+        <StudioDialog labelId="reopen-title" busy={!!busy} onClose={() => setReopenRevision(null)}>
+          <div className="aw-card p-6 space-y-4">
+            <h2 id="reopen-title" className="font-semibold text-xl">
+              Kembali ke Gate 1?
+            </h2>
+            <p>
+              Naskah, sumber, dan riwayat gambar tetap tersimpan. Persetujuan visual direset dan
+              ekspor lama tidak lagi aktif. Media lokal tidak ikut ke revisi baru. Unduh MP4 lama
+              sebelum melanjutkan.
+            </p>
+            <p className="text-sm text-steel">
+              Kembali ke Gate 1 tidak menjalankan Gemini. Biaya sebelumnya tetap tercatat.
+            </p>
+            {reopenRevision !== revision && (
+              <p role="alert">Proyek berubah. Tutup dan periksa kembali sebelum melanjutkan.</p>
+            )}
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button
+                type="button"
+                className={secondary}
+                disabled={!!busy}
+                onClick={() => setReopenRevision(null)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className={primary}
+                disabled={!onReopen || !!busy || editorDirty || reopenRevision !== revision}
+                onClick={async () => {
+                  if (!onReopen || editorDirty || busy || reopenRevision !== revision) return;
+                  setBusy("save");
+                  setMessage("");
+                  try {
+                    await onReopen();
+                    setMessage("Gate 1 dibuka kembali. Naskah lama tetap tersimpan.");
+                  } catch (error) {
+                    setMessage(
+                      error instanceof Error ? error.message : "Perubahan belum tersimpan.",
+                    );
+                  } finally {
+                    setReopenRevision(null);
+                    setBusy(null);
+                  }
+                }}
+              >
+                Ya, kembali ke Gate 1
+              </button>
+            </div>
+          </div>
+        </StudioDialog>
+      )}
       {confirm && (
         <StudioDialog
           labelId="research-confirm-title"
@@ -592,24 +791,28 @@ export function ResearchPanel({
         >
           <div className="aw-card p-6 space-y-4">
             <h2 className="text-xl font-semibold" id="research-confirm-title">
-              {confirm === "automatic"
-                ? "Mulai riset otomatis?"
-                : confirm === "generate"
-                  ? "Jalankan Gemini?"
-                  : candidate
-                    ? "Ganti naskah proyek?"
-                    : "Konfirmasi tinjauan?"}
+              {confirm === "discover"
+                ? "Cari sumber saja?"
+                : confirm === "automatic"
+                  ? "Mulai riset otomatis?"
+                  : generating
+                    ? "Jalankan Gemini?"
+                    : candidate
+                      ? "Ganti naskah proyek?"
+                      : "Konfirmasi tinjauan?"}
             </h2>
             <p className="text-sm text-steel">
-              {confirm === "automatic" &&
-                `Agen akan mengirim kata kunci untuk “${retryQuery?.trim() || topic}” ke Wikipedia, Crossref, MIT, Berkeley News, dan NASA Science. Jika ditemukan minimal dua sumber, agen akan melanjutkan ke Gemini. `}
-              {confirm !== "replace"
-                ? "Judul proyek, judul sumber dan kutipan terpilih akan dikirim ke Gemini untuk penulisan dan pemeriksaan. Hingga dua permintaan dapat dikenai biaya oleh provider, termasuk jika usulan ditolak. Batas simulasi tidak berlaku."
-                : candidate
-                  ? "Enam scene, hook, pin, dan caption saat ini akan diganti. Naskah baru masih perlu persetujuan Gate 1."
-                  : "Simpan persetujuan editor atas perubahan teks. Pemeriksaan AI tidak dijalankan ulang."}
+              {discovering &&
+                `Agen akan mengirim kata kunci untuk “${retryQuery?.trim() || topic}” ke Wikipedia, Crossref, MIT, Berkeley News, dan NASA Science. `}
+              {confirm === "discover"
+                ? "Pencarian ini tidak mengirim data ke Gemini atau mengganti naskah."
+                : generating
+                  ? "Judul proyek, judul sumber dan kutipan terpilih akan dikirim ke Gemini untuk penulisan dan pemeriksaan. Hingga dua permintaan dapat dikenai biaya oleh provider, termasuk jika usulan ditolak. Batas simulasi tidak berlaku."
+                  : candidate
+                    ? "Enam scene, hook, pin, dan caption saat ini akan diganti. Naskah baru masih perlu persetujuan Gate 1."
+                    : "Simpan persetujuan editor atas perubahan teks. Pemeriksaan AI tidak dijalankan ulang."}
             </p>
-            {confirm !== "replace" && (
+            {generating && (
               <p className="text-sm font-medium">
                 {personal ? "Menggunakan key pribadi." : "Menggunakan key server."}
               </p>
@@ -619,11 +822,13 @@ export function ResearchPanel({
                 Batal
               </button>
               <button className={primary} type="button" onClick={run}>
-                {confirm === "automatic"
-                  ? "Mulai riset"
-                  : confirm === "generate"
-                    ? "Kirim ke Gemini"
-                    : "Konfirmasi"}
+                {confirm === "discover"
+                  ? "Mulai pencarian"
+                  : confirm === "automatic"
+                    ? "Mulai riset"
+                    : generating
+                      ? "Kirim ke Gemini"
+                      : "Konfirmasi"}
               </button>
             </div>
           </div>

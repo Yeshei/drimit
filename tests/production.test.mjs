@@ -12,6 +12,14 @@ async function setup(t) {
   const calls = [];
   const mock = async (url, init) => {
     if (url.includes("identitytoolkit")) return Response.json({ users: [{ localId: "editor" }] });
+    if (init.method === "GET") {
+      calls.push({ url, ...init });
+      if (init.headers["x-goog-api-key"] !== key) return new Response(key, { status: 403 });
+      return Response.json({
+        name: "models/gemini-3.1-flash-lite",
+        supportedGenerationMethods: ["generateContent"],
+      });
+    }
     calls.push({ url, key: init.headers["x-goog-api-key"], body: JSON.parse(init.body) });
     const generation = calls.at(-1).body.generationConfig;
     const type = generation.responseModalities?.[0];
@@ -143,3 +151,30 @@ test(
     assert.equal(calls.length, 0);
   },
 );
+
+test("connection test checks model metadata only, redacts failures and limits attempts separately", async (t) => {
+  const { post, calls } = await setup(t);
+  assert.equal((await post("gemini-test", {}, key, false)).status, 401);
+  assert.equal((await post("gemini-test", {}, null)).status, 403);
+  assert.equal((await post("gemini-test", {}, "bad")).status, 400);
+  assert.equal(calls.length, 0);
+  const denied = await post("gemini-test", {}, key + "bad");
+  assert.equal(denied.status, 403);
+  assert.ok(!(await denied.text()).includes(key));
+  for (let i = 0; i < 11; i++) {
+    const response = await post("gemini-test", {});
+    assert.deepEqual(await response.json(), { model: "gemini-3.1-flash-lite" });
+  }
+  assert.equal((await post("gemini-test", {})).status, 429);
+  assert.equal(calls.length, 12);
+  for (const call of calls) {
+    assert.equal(
+      call.url,
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite",
+    );
+    assert.equal(call.method, "GET");
+    assert.equal(call.redirect, "error");
+    assert.equal(call.body, undefined);
+  }
+  assert.equal((await post("intelligence", fixture())).status, 200);
+});

@@ -19,6 +19,7 @@ import {
 import {
   advanceGateFirestore,
   saveResearchFirestore,
+  reopenResearchFirestore,
   buildShowcaseSeed,
   calculatePreFlightCostClient,
   createStyleBibleFirestore,
@@ -675,6 +676,14 @@ export function BedahStudioApp() {
             key={activeProjectDoc?.id}
             bundle={projectBundle}
             canResearch={!!user && activeProjectDoc?.ownerId === user.uid}
+            onOpenSettings={() => setActiveTab("settings")}
+            onSignIn={() => void handleSignIn()}
+            onReopenResearch={async () => {
+              const u = await requireSignedInUser();
+              if (!activeProjectDoc || activeProjectDoc.ownerId !== u.uid) throw new Error("Pilih proyek milik akun ini.");
+              await reopenResearchFirestore(activeProjectDoc);
+              setStatusMessage("Kembali ke Gate 1. Naskah lama tetap tersimpan.");
+            }}
             onSaveResearch={async (result, approvals) => {
               const u = await requireSignedInUser();
               if (!activeProjectDoc || activeProjectDoc.ownerId !== u.uid) throw new Error("Pilih proyek milik akun ini.");
